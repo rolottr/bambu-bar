@@ -1,8 +1,9 @@
 # Releasing Bambu Bar
 
 Every version ships from the same commit on `main`: the Mac on two channels, which differ only in what the
-`APP_STORE` compilation condition leaves out, and Windows (x64 and ARM64) on GitHub beside the Mac zip. One version
-line (`MARKETING_VERSION` in `project.yml`), one GitHub release, one `appcast.xml` for both platforms.
+`APP_STORE` compilation condition leaves out, plus Windows (x64 and ARM64) and Linux packages on GitHub beside the
+Mac zip. One version line (`MARKETING_VERSION` in `project.yml`), one GitHub release (`v<version>`), and one
+`appcast.xml` for macOS and Windows.
 
 The release marked **latest** must always have the Mac zip and an `appcast.xml` with a Mac item for its version:
 every installed Mac copy updates from `releases/latest`. `scripts/check-release.sh` checks that (and, since every
@@ -71,8 +72,9 @@ itself (Polar checkout, activation, offline grace) is described in the README's 
      installers (`build/Bambu-Bar-<version>-windows-x64.exe`, `-arm64.exe`, their `.sha256`) and the Rainmeter
      source zip; it refuses a failed run or another version. When code signing exists (ledger §9), sign both
      installers with Authenticode here, and write their `.sha256` again.
-   - `gh release create v<version> --latest=false` with the Mac zip, both installers, the three checksums and
-     `rainmeter-<ver>-source.zip` (the GPL source offer for the Rainmeter the Windows app bundles).
+   - `gh release create v<version> --latest=false` with the Mac zip, both Windows installers, the three checksums,
+     `rainmeter-<ver>-source.zip` (the GPL source offer for the Rainmeter the Windows app bundles), and the Linux
+     packages from [Linux release assets](#linux-release-assets).
    - **Mandatory GitHub bridge appcast (`UPLOAD=1 scripts/appcast.sh`):** required for `3.1.0` (the bridge release)
      and every release marked GitHub `--latest` while `3.0.x` copies remain in the wild. Every existing `3.0.x` Mac
      copy and every existing `3.0.x` Windows copy reads `https://github.com/rolottr/bambu-bar/releases/latest/download/appcast.xml`
@@ -101,13 +103,13 @@ itself (Polar checkout, activation, offline grace) is described in the README's 
 
 ## Linux release assets
 
-The native Linux downloads have their own versioned preview tag. Keep the existing macOS and Windows release marked latest for their updaters. See [Linux installation](../LINUX.md) for desktop-specific downloads.
+All Linux packages publish onto the single unified `v<version>` GitHub release alongside the macOS and Windows assets (no separate `linux-v<version>-<pkgrel>` pre-release tag). Keep the release unpublished as `--latest` until `scripts/check-release.sh v<version>` passes for the macOS and Windows updaters. See [Linux installation](../LINUX.md) for desktop-specific downloads.
 
 ### Native GitHub downloads
 
 Run `linux/scripts/build.sh` from the release source on x86_64 Linux, then `linux/scripts/package-native.sh gnome` or `linux/scripts/package-native.sh plasma` on Ubuntu 26.04 (`dpkg-deb`, `unzip`). On Omarchy run `linux/scripts/package-native.sh omarchy` as an ordinary user with `base-devel` installed. Collect the outputs under `build/linux/native-release/<version>/`.
 
-The Omarchy build uses the generated AUR recipe to produce the pacman package. Publish the matching source payload (`.tar.zst`) alongside the installable `.pkg.tar.zst` and both Ubuntu packages. The generated `aur/PKGBUILD` and `aur/.SRCINFO` reference release tag `linux-v<version>-<pkgrel>`. Include both in the recipe download. Compute checksums over the final artifacts. Rebuild with a new package revision when replacing a published payload. Test each installed package in its target desktop before publishing.
+The Omarchy build uses the generated AUR recipe to produce the pacman package. Publish the matching source payload (`Bambu-Bar-<version>-omarchy-x86_64.tar.zst`) alongside the installable `.pkg.tar.zst` and both Ubuntu packages directly on the `v<version>` GitHub release. The generated `aur/PKGBUILD` and `aur/.SRCINFO` reference release tag `v<version>` (`releases/download/v$pkgver/Bambu-Bar-$pkgver-omarchy-x86_64.tar.zst`). Include both in the release assets. Compute checksums over the final artifacts. Test each installed package in its target desktop before publishing.
 
 ### Flatpak and standalone companions
 

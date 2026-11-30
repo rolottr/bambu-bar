@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import org.kde.kcmutils as KCM
+import "WidgetSelection.mjs" as WidgetSelection
 KCM.SimpleKCM {
     id: root
     property alias cfg_size: size.currentIndex
@@ -18,9 +19,9 @@ KCM.SimpleKCM {
         }
         QQC2.ComboBox {
             Kirigami.FormData.label: i18n("Printer:")
-            model: [{id: "", name: i18n("Automatic")}, ...(connection.snapshot.printers || [])]
+            model: WidgetSelection.printerOptions(connection.snapshot, root.cfg_printer, i18n("Automatic"))
             textRole: "name"
-            currentIndex: Math.max(0, model.findIndex(p => p.id === root.cfg_printer))
+            currentIndex: Math.max(0, model.findIndex(p => String(p.id || "").toLowerCase() === String(root.cfg_printer || "").toLowerCase()))
             onActivated: root.cfg_printer = model[currentIndex].id
         }
         QQC2.Label {

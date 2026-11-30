@@ -5,6 +5,7 @@ import QtQuick.Controls as Controls
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.workspace.dbus as DBus
 import "common" as Common
+import "WidgetSelection.mjs" as WidgetSelection
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 
@@ -18,8 +19,7 @@ PlasmoidItem {
     readonly property int cardSize: Math.max(0, Math.min(2, Plasmoid.configuration.size))
     readonly property bool small: cardSize === 0
     readonly property bool large: cardSize === 2
-    readonly property var states: connection.snapshot.widgetPrinters || []
-    readonly property var widgetSnapshot: (states.find(p => p.id === Plasmoid.configuration.printer) || {}).state || null
+    readonly property var widgetSnapshot: WidgetSelection.resolveWidgetSnapshot(connection.snapshot, Plasmoid.configuration.printer, key => i18n(key))
     readonly property string panelLabel: Plasmoid.formFactor === PlasmaCore.Types.Horizontal ? connection.snapshot.panelText || "" : ""
     TextMetrics { id: labelMetrics; text: root.panelLabel; font: Kirigami.Theme.defaultFont }
     readonly property int panelWidth: 24 + (panelLabel ? Math.ceil(labelMetrics.advanceWidth) + Kirigami.Units.smallSpacing : 0)
