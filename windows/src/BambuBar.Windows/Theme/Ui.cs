@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
@@ -236,6 +237,49 @@ public static class Ui
         Grid.SetColumn(element, column);
         Grid.SetRow(element, row);
         return element;
+    }
+
+    /// <summary>
+    /// Whether a vertical <see cref="ScrollViewer"/> at <paramref name="offset"/> with <paramref name="scrollableHeight"/>
+    /// can still move in the wheel's direction (<paramref name="delta"/> &gt; 0 is up, &lt; 0 is down).
+    /// </summary>
+    public static bool CanScrollVertically(double offset, double scrollableHeight, int delta)
+    {
+        const double edge = 0.5;
+        if (delta == 0 || !(scrollableHeight > edge)) return false;
+        return delta > 0 ? offset > edge : offset < scrollableHeight - edge;
+    }
+
+    /// <summary>
+    /// Lets mouse-wheel events bubble to an enclosing <see cref="ScrollViewer"/> when <paramref name="scroller"/>
+    /// has nothing to scroll or is already at its top or bottom edge. WPF's <see cref="ScrollViewer"/> otherwise
+    /// marks every wheel event handled and stops the outer page or panel from scrolling.
+    /// </summary>
+    public static void ForwardUnconsumedWheel(ScrollViewer scroller)
+    {
+        scroller.PreviewMouseWheel += (sender, e) =>
+        {
+            if (e.Handled || e.Delta == 0) return;
+            var inner = (ScrollViewer)sender;
+            if (CanScrollVertically(inner.VerticalOffset, inner.ScrollableHeight, e.Delta)) return;
+            if (VisualTreeHelper.GetParent(inner) is not UIElement parent || !HasAncestorScrollViewer(parent)) return;
+            e.Handled = true;
+            parent.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
+            {
+                RoutedEvent = UIElement.MouseWheelEvent,
+                Source = inner,
+            });
+        };
+    }
+
+    private static bool HasAncestorScrollViewer(DependencyObject? node)
+    {
+        while (node is not null)
+        {
+            if (node is ScrollViewer) return true;
+            node = node is Visual ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node);
+        }
+        return false;
     }
 }
 
