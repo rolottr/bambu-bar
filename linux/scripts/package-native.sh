@@ -43,6 +43,7 @@ case "$flavor" in
             "$repo/linux/scripts/package-plasma-widget.sh" "$version"
             mkdir -p "$share/plasma/plasmoids"
             unzip -q "$build/Bambu-Bar.plasmoid" -d "$share/plasma/plasmoids/$app"
+            chmod 0644 "$share/plasma/plasmoids/$app/metadata.json"
             depends+=", python3-gi, python3-pyqt6.qtquick, qml6-module-org-kde-kirigami, qml6-module-qtquick3d, qml6-module-qtquick-controls, qml6-module-qtquick-dialogs, qml6-module-qtquick-layouts, qml6-module-qtquick-window, qml6-module-qtqml-workerscript"
         else
             # Quickshell imports these modules through its configuration root.

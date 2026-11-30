@@ -201,7 +201,7 @@ class NativeLayout(unittest.TestCase):
             dict(key="ignoredCodeError", label="", kind="field-error", value="Enter a code like HMS_0500_0500_0001_0031"),
         ])]
         self.content.accept(json.dumps(dict(type="state", page="Printer", pages=[], sections=sections,
-                                            desktop=dict(printer=dict(id="22E00A000000001", name="Workshop")))))
+                                            desktop=dict(printer=dict(id="22E00A000000001", name="Workshop", state="Idle")))))
         QTest.qWait(50)
         visible = [item for item in visual_items(self.content) if item.isVisible()]
         self.assertIn("Enter a code like HMS_0500_0500_0001_0031", {i.property("text") for i in visible})

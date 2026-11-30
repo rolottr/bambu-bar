@@ -20,7 +20,11 @@ with zipfile.ZipFile(sys.argv[2], 'w', zipfile.ZIP_DEFLATED) as archive:
             if rel.as_posix() == 'metadata.json':
                 meta = json.loads(path.read_text(encoding='utf-8'))
                 meta['KPlugin']['Version'] = version
-                archive.writestr('metadata.json', json.dumps(meta, indent=2) + '\n')
+                zi = zipfile.ZipInfo('metadata.json')
+                zi.create_system = 3
+                zi.external_attr = (0o100644 << 16)
+                zi.compress_type = zipfile.ZIP_DEFLATED
+                archive.writestr(zi, json.dumps(meta, indent=2) + '\n')
             else:
                 archive.write(path, rel)
     archive.write(sys.argv[3], 'LICENSE')
