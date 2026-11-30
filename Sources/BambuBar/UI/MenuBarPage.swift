@@ -212,7 +212,7 @@ struct MenuBarPreview: View {
                     .transition(Self.appear)
             }
             if filament && (!status.ams.isEmpty || status.externalSpool?.isLoaded == true) {
-                FilamentStrip(status: status, maxHeight: 210, scrollable: false)
+                FilamentStrip(status: status)
                     .lit(lit == .filament)
                     .transition(Self.appear)
             }
