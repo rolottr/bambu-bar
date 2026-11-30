@@ -164,6 +164,8 @@ final class PrinterStore {
     private var widgetRequests: [Date] = []
     private static let widgetLog = Logger(subsystem: "dev.rolottr.BambuBar", category: "widget")
     private var lastSnapshotWrite = Date.distantPast
+    /// While the app starts its printers: the widgets' file waits until every printer is in it (see `start()`).
+    private var holdsWidgetSnapshot = false
     private var lastSavedKey = ""
     private var lastWidgetKey = ""
     private var isStarted = false
@@ -263,9 +265,12 @@ final class PrinterStore {
             return
         }
 
-        for config in loadConfigs() {
-            let session = add(config)
-            if let code = Keychain.accessCode(for: config.serial) {
+        // The widgets' file is written once, below, with every printer and the history in it. A printer's first
+        // connection phase used to write it as soon as that printer was added, listing only the printers added so
+        // far, and a widget reading it then showed another printer than its own.
+        holdsWidgetSnapshot = true
+        for session in loadConfigs().map({ add($0) }) {
+            if let code = Keychain.accessCode(for: session.config.serial) {
                 session.start(accessCode: code, insecure: insecureTLS)
             }
         }
@@ -278,6 +283,7 @@ final class PrinterStore {
         if selectedSerial == nil || session(selectedSerial!) == nil { selectedSerial = sessions.first?.id }
         discovery.start()
         reloadSlicerPrinters()
+        holdsWidgetSnapshot = false
         writeSnapshot(force: true)
     }
 
@@ -986,7 +992,7 @@ final class PrinterStore {
     /// The extension's receipts say what the widgets really show, so a dropped reload is asked for again, spaced out.
     private func writeSnapshot(force: Bool, opened: Bool = false) {
         // Demo and developer sessions must never show up in the real widgets.
-        guard !isDemo else { return }
+        guard !isDemo, !holdsWidgetSnapshot else { return }
         let fleet = fleet
         let now = Date()
         let key = fleet.printers.map { snap -> String in

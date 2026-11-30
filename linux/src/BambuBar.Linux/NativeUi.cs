@@ -139,7 +139,7 @@ internal sealed partial class Shell
             ActionField("add-widget", "Add widget") with { enabled = widgets.Count < 8 }),
             Section("On your desktop", widgets.Count == 0 ? [Paragraph("Your added widgets will appear here.")] :
                 widgets.Select(w => new UiField("remove-widget:" + w.Id, Loc.T("Remove"), "placed",
-                    $"{_store.Session(w.Printer ?? "")?.Config.Name ?? Loc.T("Automatic")} · {Loc.T(CultureInfo.CurrentCulture.TextInfo.ToTitleCase(w.Size))} · {Loc.T(w.Corner switch { "top-left" => "Top left", "bottom-left" => "Bottom left", "bottom-right" => "Bottom right", _ => "Top right" })}")).ToArray())];
+                    $"{_store.Session(w.Printer ?? "")?.Config.Name ?? (w.Printer is null ? Loc.T("Automatic") : PrinterSnapshot.Missing(w.Printer, default).PrinterName)} · {Loc.T(CultureInfo.CurrentCulture.TextInfo.ToTitleCase(w.Size))} · {Loc.T(w.Corner switch { "top-left" => "Top left", "bottom-left" => "Bottom left", "bottom-right" => "Bottom right", _ => "Top right" })}")).ToArray())];
     }
 
     private UiSection[] NativePrinterSections(PrinterSession session)

@@ -39,11 +39,34 @@ struct SharedFleet: Codable, Equatable, Sendable {
     var menuBarSerial: String?
     var savedAt: Date
 
-    /// The snapshot for a widget: its chosen printer, else the menu bar's, else the first.
-    func snapshot(for serial: String?) -> SharedSnapshot {
-        if let serial, let match = printers.first(where: { $0.serial == serial }) { return match }
-        if let menuBarSerial, let match = printers.first(where: { $0.serial == menuBarSerial }) { return match }
+    /// The snapshot for a widget. One with a printer chosen shows that printer and no other: a chosen printer
+    /// missing from the file (removed from the app, or not written yet) shows as itself, offline, under
+    /// `name` and `model` (what the widget last knew of it). Only a widget with no printer chosen follows the
+    /// menu bar's printer, else the first.
+    func snapshot(for serial: String?, name: String? = nil, model: String? = nil) -> SharedSnapshot {
+        if let serial {
+            if let match = printer(serial) { return match }
+            return SharedSnapshot.missing(serial, name: name, model: model, savedAt: savedAt)
+        }
+        if let menuBarSerial, let match = printer(menuBarSerial) { return match }
         return printers.first ?? .unconfigured(savedAt)
+    }
+
+    /// Serials are compared without case: 2.0 started saving them in upper case, and a widget set up before
+    /// keeps the spelling it was given.
+    func printer(_ serial: String) -> SharedSnapshot? {
+        printers.first { $0.serial.caseInsensitiveCompare(serial) == .orderedSame }
+    }
+}
+
+extension SharedSnapshot {
+    /// A chosen printer the app's file doesn't list. Named after its model (from the serial) when no name is known.
+    static func missing(_ serial: String, name: String?, model: String?, savedAt: Date) -> SharedSnapshot {
+        let found = PrinterModel.find(code: "", serial: serial)
+        let model = model.flatMap { $0.isEmpty ? nil : $0 } ?? found?.name ?? ""
+        let name = name.flatMap { $0.isEmpty ? nil : $0 } ?? (model.isEmpty ? serial : model)
+        return SharedSnapshot(serial: serial, printerName: name, model: model, link: .offline, status: nil, lastJob: nil,
+                              savedAt: savedAt)
     }
 }
 
