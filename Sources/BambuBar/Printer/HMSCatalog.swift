@@ -37,10 +37,31 @@ final class HMSCatalog {
 
     /// Normalizes a user-supplied or printer-reported HMS code into canonical `HMS_XXXX_XXXX_XXXX_XXXX` form
     /// (four groups of four uppercase ASCII hex digits). Accepts optional `HMS` prefix and `_`, `-`, or space
-    /// separators with leading/trailing whitespace. Returns `nil` for anything else.
+    /// separators with leading/trailing whitespace, optional outer `[…]` brackets, or a leading
+    /// `HMS_XXXX_XXXX_XXXX_XXXX: …` copied directly from an Activity row. Returns `nil` for anything else.
     static func normalizeCode(_ raw: String) -> String? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        let bytes = Array(trimmed.utf8)
+        guard !trimmed.isEmpty, !trimmed.contains("\n"), !trimmed.contains("\r") else { return nil }
+
+        // Activity row form: "HMS_0500_0500_0001_0031: Message…" or "[HMS_0500_0500_0001_0031]: Message…"
+        if let colon = trimmed.firstIndex(of: ":") {
+            let afterColon = trimmed.index(after: colon)
+            guard afterColon == trimmed.endIndex || trimmed[afterColon].isWhitespace else { return nil }
+            let head = unwrapSingleBrackets(String(trimmed[..<colon]))
+            return parseCanonicalCode(head, requireHMSPrefix: true)
+        }
+
+        let unwrapped = unwrapSingleBrackets(trimmed)
+        return parseCanonicalCode(unwrapped, requireHMSPrefix: false)
+    }
+
+    private static func unwrapSingleBrackets(_ value: String) -> String {
+        guard value.first == "[", value.last == "]", value.count >= 2 else { return value }
+        return String(value.dropFirst().dropLast()).trimmingCharacters(in: .whitespaces)
+    }
+
+    private static func parseCanonicalCode(_ candidate: String, requireHMSPrefix: Bool) -> String? {
+        let bytes = Array(candidate.utf8)
         let bodyStart: Int
         if bytes.count == 23 {
             guard (bytes[0] == 0x48 || bytes[0] == 0x68), // H / h
@@ -48,7 +69,7 @@ final class HMSCatalog {
                   (bytes[2] == 0x53 || bytes[2] == 0x73), // S / s
                   isCodeSeparator(bytes[3]) else { return nil }
             bodyStart = 4
-        } else if bytes.count == 19 {
+        } else if !requireHMSPrefix && bytes.count == 19 {
             bodyStart = 0
         } else {
             return nil

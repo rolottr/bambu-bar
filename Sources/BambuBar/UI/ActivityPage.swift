@@ -148,12 +148,15 @@ private struct ActivityCapabilitiesCard: View {
     }
 }
 
-/// Isolated event stream view: observes only `store.activity.visibleEntries` and `store.hasMultiplePrinters`,
-/// renders lazily with a bounded page size, and redacts IPs/hosts/serials in displayed rows.
+/// Isolated event stream view: observes `store.activity.visibleEntries`, `store.hasMultiplePrinters`,
+/// and per-printer `ignoredIssues` (not 1 Hz status reports), renders lazily with a bounded page size,
+/// and redacts IPs/hosts/serials in displayed rows.
 private struct ActivityEventsCard: View {
     @Environment(PrinterStore.self) private var store
     @State private var filter: ActivityLog.Category?
     @State private var displayLimit = 200
+    @FocusState private var focusedIgnoreEntry: UUID?
+    @FocusState private var focusedAllFilter: Bool
 
     private func filtered() -> [ActivityLog.Entry] {
         let reversed = store.activity.visibleEntries.reversed()
@@ -187,7 +190,7 @@ private struct ActivityEventsCard: View {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(Array(shown.enumerated()), id: \.element.id) { idx, entry in
                                 if idx > 0 { Divider().padding(.leading, 34) }
-                                eventRow(entry, showPrinterName: showPrinterName)
+                                eventRow(entry, showPrinterName: showPrinterName, shownEntries: shown)
                             }
                             if hasMore {
                                 Divider().padding(.leading, 34)
@@ -214,6 +217,7 @@ private struct ActivityEventsCard: View {
     private var filterBar: some View {
         HStack(spacing: 4) {
             filterChip(title: String(localized: "All"), active: filter == nil) { filter = nil }
+                .focused($focusedAllFilter)
             ForEach(ActivityLog.Category.allCases) { category in
                 filterChip(title: category.title, active: filter == category) { filter = category }
             }
@@ -232,15 +236,42 @@ private struct ActivityEventsCard: View {
         .buttonStyle(.plain)
     }
 
-    private func eventRow(_ entry: ActivityLog.Entry, showPrinterName: Bool) -> some View {
+    private func ignorableInfo(for entry: ActivityLog.Entry) -> (serial: String, code: String, isIgnored: Bool)? {
+        guard let serial = entry.printerSerial,
+              let code = entry.issueId.flatMap(HMSCatalog.normalizeCode),
+              let session = store.session(serial) else { return nil }
+        return (serial, code, session.isIgnored(code))
+    }
+
+    private func ignoreFromActivity(_ entry: ActivityLog.Entry, serial: String, code: String, in shownEntries: [ActivityLog.Entry]) {
+        let hadFocus = focusedIgnoreEntry == entry.id
+        var nextFocusID: UUID?
+        if hadFocus {
+            let remaining = shownEntries.filter { candidate in
+                guard let info = ignorableInfo(for: candidate), !info.isIgnored else { return false }
+                return !(info.serial == serial && info.code == code)
+            }
+            if let currentIndex = shownEntries.firstIndex(where: { $0.id == entry.id }) {
+                nextFocusID = remaining.first { candidate in
+                    (shownEntries.firstIndex(where: { $0.id == candidate.id }) ?? -1) > currentIndex
+                }?.id ?? remaining.last?.id
+            } else {
+                nextFocusID = remaining.first?.id
+            }
+        }
+        store.ignore(code: code, for: serial)
+        guard hadFocus else { return }
+        if let nextFocusID {
+            focusedIgnoreEntry = nextFocusID
+        } else {
+            focusedAllFilter = true
+        }
+    }
+
+    private func eventRow(_ entry: ActivityLog.Entry, showPrinterName: Bool, shownEntries: [ActivityLog.Entry]) -> some View {
         let safePrinter = ActivityLog.redact(entry.printerName)
         let safeSummary = ActivityLog.redact(entry.summary)
-        let ignorable: (serial: String, code: String, isIgnored: Bool)? = {
-            guard let serial = entry.printerSerial,
-                  let code = entry.issueId.flatMap(HMSCatalog.normalizeCode),
-                  let session = store.session(serial) else { return nil }
-            return (serial, code, session.isIgnored(code))
-        }()
+        let ignorable = ignorableInfo(for: entry)
         return HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: entry.category.symbol)
                 .font(.system(size: 11, weight: .semibold))
@@ -270,11 +301,12 @@ private struct ActivityEventsCard: View {
                         .fixedSize()
                 } else {
                     Button(String(localized: "Ignore", comment: "Never show this issue's code for this printer")) {
-                        store.ignore(code: ignorable.code, for: ignorable.serial)
+                        ignoreFromActivity(entry, serial: ignorable.serial, code: ignorable.code, in: shownEntries)
                     }
                     .buttonStyle(.link)
                     .font(.system(size: 11, weight: .semibold))
                     .fixedSize()
+                    .focused($focusedIgnoreEntry, equals: entry.id)
                     .help("Never show this code for this printer. You can show it again at the bottom of the Printer page.")
                 }
             }

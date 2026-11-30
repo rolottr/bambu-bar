@@ -145,6 +145,13 @@ public sealed class StoreTests : IDisposable
     [InlineData("0500 0500 0001 0031", "HMS_0500_0500_0001_0031")]
     [InlineData("HMS 0500 0500 0001 0031", "HMS_0500_0500_0001_0031")]
     [InlineData("  hms_0500_05ab_cdef_0031 \r\n", "HMS_0500_05AB_CDEF_0031")]
+    [InlineData("[HMS_0500_0500_0001_0031]", "HMS_0500_0500_0001_0031")]
+    [InlineData("  [hms_0500_0500_0001_0031]  ", "HMS_0500_0500_0001_0031")]
+    [InlineData("[0500-0500-0001-0031]", "HMS_0500_0500_0001_0031")]
+    [InlineData("HMS_0500_0500_0001_0031: Camera stream hiccup.", "HMS_0500_0500_0001_0031")]
+    [InlineData("hms_0500_0500_0001_0031: Transient alert", "HMS_0500_0500_0001_0031")]
+    [InlineData("[HMS_0500_0500_0001_0031]: Transient alert", "HMS_0500_0500_0001_0031")]
+    [InlineData("HMS_0500_0500_0001_0031:", "HMS_0500_0500_0001_0031")]
     public void HmsCodeNormalizationAcceptsValidFormats(string input, string expected) =>
         Assert.Equal(expected, HmsCatalog.NormalizeCode(input));
 
@@ -164,6 +171,12 @@ public sealed class StoreTests : IDisposable
     [InlineData("HMS_0500_050G_0001_0031")]
     [InlineData("HMS_0500_0500_0001_0031; drop table")]
     [InlineData("HMS_0500_0500_0001_0031\nfoo")]
+    [InlineData("[HMS_0500_0500_0001_0031")]
+    [InlineData("HMS_0500_0500_0001_0031]")]
+    [InlineData("[[HMS_0500_0500_0001_0031]]")]
+    [InlineData("HMS_0500_0500_0001_0031:8883")]
+    [InlineData("HMS_0500_0500_0001_0031: line1\nline2")]
+    [InlineData("0500_0500_0001_0031: not hms prefixed")]
     [InlineData("0500_0500_0001_٠٥٠٠")]
     public void HmsCodeNormalizationRejectsInvalidFormats(string? input) =>
         Assert.Null(HmsCatalog.NormalizeCode(input));

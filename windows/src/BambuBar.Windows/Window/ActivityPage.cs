@@ -40,6 +40,7 @@ internal sealed class ActivityPage(WindowContext ctx) : Page(ctx)
     private readonly Region _capabilities = new();
     private readonly Region _events = new();
     private readonly List<(ChromeButton Chip, TextBlock Label, ActivityLog.Category? Category)> _chips = [];
+    private readonly List<(Guid EntryId, ChromeButton Button)> _ignoreLinks = [];
     private readonly DispatcherTimer _exportedTimer = new() { Interval = TimeSpan.FromSeconds(3) };
     private ChromeButton _clear = null!;
     private ChromeButton _export = null!;
@@ -257,6 +258,7 @@ internal sealed class ActivityPage(WindowContext ctx) : Page(ctx)
     private UIElement Events(ActivityLog log, bool showPrinter)
     {
         _more = null;
+        _ignoreLinks.Clear();
         var entries = log.Entries.Reverse().Where(e => _filter is null || e.Category == _filter).ToList();
         if (entries.Count == 0)
         {
@@ -339,11 +341,14 @@ internal sealed class ActivityPage(WindowContext ctx) : Page(ctx)
         {
             var targetSerial = session!.Id;
             var targetCode = code!;
-            var ignore = W.Link(Loc.T("Ignore"), () => Store.IgnoreCode(targetSerial, targetCode), size: WRamp.Note);
+            var entryId = entry.Id;
+            ChromeButton ignore = null!;
+            ignore = W.Link(Loc.T("Ignore"), () => IgnoreFromActivity(ignore, entryId, targetSerial, targetCode), size: WRamp.Note);
             ignore.Margin = new Thickness(10, -2, 0, 0);
             ignore.VerticalAlignment = VerticalAlignment.Top;
             Ui.Tip(ignore, Loc.T("Never show this code for this printer. You can show it again at the bottom of the Printer page."));
             AutomationProperties.SetName(ignore, $"{Loc.T("Ignore")} {targetCode}");
+            _ignoreLinks.Add((entryId, ignore));
             grid.Children.Add(Ui.At(ignore, 2));
         }
         else if (isIgnored)
@@ -356,6 +361,27 @@ internal sealed class ActivityPage(WindowContext ctx) : Page(ctx)
         Border row = canIgnore ? Ui.Group(grid, spoken) : Ui.ReadAsOne(grid, spoken);
         row.Padding = new Thickness(14, 7, 14, 7);
         return row;
+    }
+
+    private void IgnoreFromActivity(ChromeButton clicked, Guid entryId, string serial, string code)
+    {
+        var keyboard = clicked.IsKeyboardFocused;
+        var index = _ignoreLinks.FindIndex(item => item.EntryId == entryId);
+        Store.IgnoreCode(serial, code);
+        RenderEvents();
+        if (!keyboard) return;
+        // The clicked Ignore link went with the replaced rows. Move focus to the next remaining Ignore link without
+        // scrolling the list away, or back to the filter bar once none remain (same pattern as ShowMore).
+        if (_ignoreLinks.Count > 0)
+        {
+            var next = _ignoreLinks[Math.Clamp(index < 0 ? 0 : index, 0, _ignoreLinks.Count - 1)].Button;
+            next.RequestBringIntoView += Stay;
+            next.Focus();
+            next.RequestBringIntoView -= Stay;
+        }
+        else _chips[0].Chip.Focus();
+
+        static void Stay(object sender, RequestBringIntoViewEventArgs e) => e.Handled = true;
     }
 
     private static Border IgnoredBadge()

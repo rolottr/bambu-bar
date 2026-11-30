@@ -159,8 +159,22 @@ QtObject {
                 password: field.kind === "secret"
                 maximumLength: field.key === "accessCode" ? 8 : 256
                 onTextEdited: controller.setDraft(field.key, text)
-                Keys.onReturnPressed: if (field.key === "ignoredCode" && text.trim()) { controller.setDraft(field.key, text); controller.activate({kind:"button", key:"add-ignored-code"}) }
-                Keys.onEnterPressed: if (field.key === "ignoredCode" && text.trim()) { controller.setDraft(field.key, text); controller.activate({kind:"button", key:"add-ignored-code"}) }
+                Keys.onReturnPressed: event => {
+                    if (field.key === "ignoredCode" && text.trim()) {
+                        controller.setDraft(field.key, text)
+                        controller.activate({kind:"button", key:"add-ignored-code"})
+                    } else {
+                        event.accepted = false
+                    }
+                }
+                Keys.onEnterPressed: event => {
+                    if (field.key === "ignoredCode" && text.trim()) {
+                        controller.setDraft(field.key, text)
+                        controller.activate({kind:"button", key:"add-ignored-code"})
+                    } else {
+                        event.accepted = false
+                    }
+                }
                 Text {
                     anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                     anchors.leftMargin: Commons.Style.spacing.controlPaddingX; anchors.rightMargin: Commons.Style.spacing.controlPaddingX

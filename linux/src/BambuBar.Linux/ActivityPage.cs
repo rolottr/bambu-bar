@@ -110,12 +110,25 @@ internal sealed partial class Shell
         _pageHost.Append(events);
 
         var renderedKey = "";
+        var ignoreButtons = new List<(Guid EntryId, Gtk.Button Button)>();
         foreach (var category in new ActivityLog.Category?[] { null }.Concat(ActivityLog.Categories.Cast<ActivityLog.Category?>()))
         {
             var chip = Gtk.Button.NewWithLabel(category is { } c ? ActivityLog.Title(c) : Loc.T("All"));
             chip.AddCssClass("activity-chip");
             chip.OnClicked += (_, _) => { _activityFilter = category; _activityLimit = ActivityPageSize; RenderEvents(); };
             chips.Append(chip); chipButtons.Add((chip, category));
+        }
+        void IgnoreFromActivity(Gtk.Button clicked, Guid entryId, string targetSerial, string targetCode)
+        {
+            var hadFocus = clicked.HasFocus;
+            var index = ignoreButtons.FindIndex(item => item.EntryId == entryId);
+            _store.IgnoreCode(targetSerial, targetCode);
+            RenderEvents();
+            if (!hadFocus) return;
+            if (ignoreButtons.Count > 0)
+                ignoreButtons[Math.Clamp(index < 0 ? 0 : index, 0, ignoreButtons.Count - 1)].Button.GrabFocus();
+            else if (chipButtons.Count > 0)
+                chipButtons[0].Button.GrabFocus();
         }
         void RenderEvents()
         {
@@ -124,6 +137,7 @@ internal sealed partial class Shell
             clear.SetSensitive(log.Count > 0);
             if (key == renderedKey) return;
             renderedKey = key;
+            ignoreButtons.Clear();
             foreach (var (button, category) in chipButtons)
             {
                 if (category == _activityFilter) button.AddCssClass("selected"); else button.RemoveCssClass("selected");
@@ -132,7 +146,7 @@ internal sealed partial class Shell
             var entries = FilteredActivity();
             empty.SetVisible(entries.Count == 0); scroll.SetVisible(entries.Count > 0);
             var showPrinter = _store.HasMultiplePrinters;
-            foreach (var entry in entries.Take(_activityLimit)) list.Append(EventRow(entry, showPrinter));
+            foreach (var entry in entries.Take(_activityLimit)) list.Append(EventRow(entry, showPrinter, ignoreButtons, IgnoreFromActivity));
             if (entries.Count > _activityLimit)
             {
                 var more = Gtk.Button.NewWithLabel(Loc.T("Show more")); more.AddCssClass("flat"); more.SetHalign(Gtk.Align.Center);
@@ -175,7 +189,8 @@ internal sealed partial class Shell
         return section;
     }
 
-    private Gtk.Box EventRow(ActivityLog.Entry entry, bool showPrinter)
+    private Gtk.Box EventRow(ActivityLog.Entry entry, bool showPrinter,
+        List<(Guid EntryId, Gtk.Button Button)> ignoreButtons, Action<Gtk.Button, Guid, string, string> onIgnore)
     {
         var row = Row(10); row.AddCssClass("activity-row");
         var icon = Gtk.Image.NewFromIconName(ActivityIcon(entry.Category) + "-symbolic"); icon.SetPixelSize(14);
@@ -203,7 +218,9 @@ internal sealed partial class Shell
                 ignore.SetTooltipText(Loc.T("Never show this code for this printer. You can show it again at the bottom of the Printer page."));
                 var targetSerial = session.Id;
                 var targetCode = code;
-                ignore.OnClicked += (_, _) => _store.IgnoreCode(targetSerial, targetCode);
+                var entryId = entry.Id;
+                ignore.OnClicked += (_, _) => onIgnore(ignore, entryId, targetSerial, targetCode);
+                ignoreButtons.Add((entryId, ignore));
                 row.Append(ignore);
             }
         }

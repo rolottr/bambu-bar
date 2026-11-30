@@ -63,12 +63,32 @@ public sealed class HmsCatalog
     /// <summary>
     /// Normalizes a user-supplied or printer-reported HMS code into canonical <c>HMS_XXXX_XXXX_XXXX_XXXX</c> form
     /// (four groups of four uppercase ASCII hex digits). Accepts an optional <c>HMS</c> prefix and <c>_</c>, <c>-</c>,
-    /// or space separators with leading/trailing whitespace. Returns <c>null</c> for anything else.
+    /// or space separators with leading/trailing whitespace, optional outer <c>[…]</c> brackets, or a leading
+    /// <c>HMS_XXXX_XXXX_XXXX_XXXX: …</c> copied directly from an Activity row. Returns <c>null</c> for anything else.
     /// </summary>
     public static string? NormalizeCode(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return null;
         var span = raw.AsSpan().Trim();
+        if (span.IndexOfAny('\n', '\r') >= 0) return null;
+
+        // Activity row form: "HMS_0500_0500_0001_0031: Message…" or "[HMS_0500_0500_0001_0031]: Message…"
+        var colon = span.IndexOf(':');
+        if (colon >= 0)
+        {
+            if (colon + 1 < span.Length && !char.IsWhiteSpace(span[colon + 1])) return null;
+            var head = UnwrapSingleBrackets(span[..colon]);
+            return ParseCanonicalCode(head, requireHmsPrefix: true);
+        }
+
+        return ParseCanonicalCode(UnwrapSingleBrackets(span), requireHmsPrefix: false);
+    }
+
+    private static ReadOnlySpan<char> UnwrapSingleBrackets(ReadOnlySpan<char> value) =>
+        value.Length >= 2 && value[0] == '[' && value[^1] == ']' ? value[1..^1].Trim() : value;
+
+    private static string? ParseCanonicalCode(ReadOnlySpan<char> span, bool requireHmsPrefix)
+    {
         int bodyStart;
         if (span.Length == 23)
         {
@@ -76,7 +96,7 @@ public sealed class HmsCatalog
                 return null;
             bodyStart = 4;
         }
-        else if (span.Length == 19)
+        else if (!requireHmsPrefix && span.Length == 19)
         {
             bodyStart = 0;
         }

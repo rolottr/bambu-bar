@@ -700,6 +700,13 @@ final class ShellAndStateTests: XCTestCase {
             "HMS 0500 0500 0001 0031",
             "  hms_0500_0500_0001_0031 \n",
             "\t0500-0500-0001-0031  ",
+            "[HMS_0500_0500_0001_0031]",
+            "  [hms_0500_0500_0001_0031]  ",
+            "[0500-0500-0001-0031]",
+            "HMS_0500_0500_0001_0031: Camera stream hiccup.",
+            "hms_0500_0500_0001_0031: Transient alert",
+            "[HMS_0500_0500_0001_0031]: Transient alert",
+            "HMS_0500_0500_0001_0031:",
         ]
         for input in validInputs {
             XCTAssertEqual(HMSCatalog.normalizeCode(input), canonical, "Expected valid HMS code for \(input.debugDescription)")
@@ -721,6 +728,12 @@ final class ShellAndStateTests: XCTestCase {
             "HMS_0500_050G_0001_0031",
             "HMS_0500_0500_0001_0031; rm -rf /",
             "HMS_0500_0500_0001_0031\nfoo",
+            "[HMS_0500_0500_0001_0031",
+            "HMS_0500_0500_0001_0031]",
+            "[[HMS_0500_0500_0001_0031]]",
+            "HMS_0500_0500_0001_0031:8883",
+            "HMS_0500_0500_0001_0031: line1\nline2",
+            "0500_0500_0001_0031: not hms prefixed",
             "0500_0500_0001_٠٥٠٠",
             "not a code",
         ]

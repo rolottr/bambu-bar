@@ -219,6 +219,13 @@ class NativeLayout(unittest.TestCase):
         QTest.qWait(30)
         self.assertEqual(code_input.property("text"), "")
 
+        # Pressing Enter in the HMS code field submits add-ignored-code directly.
+        code_input.setProperty("text", "HMS_0500_0500_0001_0031")
+        code_input.accepted.emit()
+        QTest.qWait(20)
+        self.assertEqual(requests[-1]["action"], "add-ignored-code")
+        self.assertEqual(requests[-1]["fields"].get("ignoredCode"), "HMS_0500_0500_0001_0031")
+
     def test_add_widget_sends_the_selected_corner(self):
         corners = ["top-left", "top-right", "bottom-left", "bottom-right"]
         fields = [dict(kind="choice", key="widgetCorner", label="Corner", value="top-right",
