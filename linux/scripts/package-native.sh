@@ -40,7 +40,7 @@ case "$flavor" in
         tar -xzf "$repo/shared/Printers/qt-models.tar.gz" -C "$native/common/models"
         printf '[D-BUS Service]\nName=%s.Native\nExec=/usr/bin/python3 /usr/share/bambu-bar-native/host.py --system-package\n' "$app" > "$share/dbus-1/services/$app.Native.service"
         if [[ "$flavor" == plasma ]]; then
-            "$repo/linux/scripts/package-plasma-widget.sh"
+            "$repo/linux/scripts/package-plasma-widget.sh" "$version"
             mkdir -p "$share/plasma/plasmoids"
             unzip -q "$build/Bambu-Bar.plasmoid" -d "$share/plasma/plasmoids/$app"
             depends+=", python3-gi, python3-pyqt6.qtquick, qml6-module-org-kde-kirigami, qml6-module-qtquick3d, qml6-module-qtquick-controls, qml6-module-qtquick-dialogs, qml6-module-qtquick-layouts, qml6-module-qtquick-window, qml6-module-qtqml-workerscript"

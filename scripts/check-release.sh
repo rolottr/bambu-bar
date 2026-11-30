@@ -1,11 +1,13 @@
 #!/bin/zsh
 # The guard before a release becomes "latest" (CLAUDE.local.md): every installed Mac copy updates from
 # releases/latest, so that release must carry the Mac zip and an appcast.xml with a Mac item for its version. Since
-# every release ships both platforms, it also needs both Windows installers and their items.
-#   scripts/check-release.sh v2.2.0        a release about to be marked latest
+# every unified release ships macOS, Windows, and Linux on v<version>, it also checks both Windows installers (and
+# their appcast items) plus the native Linux packages linked by LINUX.md.
+#   scripts/check-release.sh v3.1.1        a unified release about to be marked latest
 #   scripts/check-release.sh               the release GitHub marks latest now
+#   NO_LINUX=1 scripts/check-release.sh …  pre-3.1.1 releases whose Linux packages used a separate tag
 #   MAC_ONLY=1 scripts/check-release.sh …  releases from before Windows shipped
-# Exits non-zero, saying what's missing, so `scripts/check-release.sh v2.2.0 && gh release edit v2.2.0 --latest`.
+# Exits non-zero, saying what's missing, so `scripts/check-release.sh v3.1.1 && gh release edit v3.1.1 --latest`.
 set -euo pipefail
 
 REPO=rolottr/bambu-bar
@@ -17,7 +19,18 @@ has() { print -r -- "$ASSETS" | grep -qx -- "$1" || problems+=("no $1 attached")
 
 has "Bambu-Bar-$VERSION-macos.zip"
 has "appcast.xml"
-[[ -n "${MAC_ONLY:-}" ]] || { has "Bambu-Bar-$VERSION-windows-x64.exe"; has "Bambu-Bar-$VERSION-windows-arm64.exe"; }
+if [[ -z "${MAC_ONLY:-}" ]]; then
+  has "Bambu-Bar-$VERSION-windows-x64.exe"
+  has "Bambu-Bar-$VERSION-windows-arm64.exe"
+  if [[ -z "${NO_LINUX:-}" ]]; then
+    has "bambu-bar-gnome_${VERSION}-1_amd64.deb"
+    has "bambu-bar-plasma_${VERSION}-1_amd64.deb"
+    has "bambu-bar-bin-${VERSION}-1-x86_64.pkg.tar.zst"
+    has "Bambu-Bar-${VERSION}-omarchy-x86_64.tar.zst"
+    has "bambu-bar-bin-${VERSION}-1-aur.tar.gz"
+    has "SHA256SUMS"
+  fi
+fi
 
 if print -r -- "$ASSETS" | grep -qx appcast.xml; then
   WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
@@ -56,5 +69,10 @@ if (( ${#problems} )); then
   printf '  - %s\n' "${problems[@]}" >&2
   exit 1
 fi
-if [[ -n "${MAC_ONLY:-}" ]]; then what="the Mac zip"; else what="the Mac zip, both Windows installers"; fi
-echo "==> $TAG has $what and a signed appcast item for each"
+if [[ -n "${MAC_ONLY:-}" ]]; then
+  echo "==> $TAG has the Mac zip and a signed appcast item"
+elif [[ -n "${NO_LINUX:-}" ]]; then
+  echo "==> $TAG has the Mac zip, both Windows installers, and a signed appcast item for each"
+else
+  echo "==> $TAG has the Mac zip, both Windows installers, all Linux packages, and signed appcast items for macOS and Windows"
+fi

@@ -19,7 +19,7 @@ cp "$repo/linux/packaging/THIRD-PARTY-NOTICES.txt" "$out/THIRD-PARTY-NOTICES.txt
 version="$("$out/bambu-bar" --version | awk '{print $3}')"
 ./scripts/package-flatpak.sh "$out" "$repo/build/linux/Bambu-Bar-$version-$rid.flatpak"
 ./scripts/package-gnome-extension.sh
-./scripts/package-plasma-widget.sh
+./scripts/package-plasma-widget.sh "$version"
 ./scripts/package-hyprland-integration.sh
 ./scripts/package-native-desktop.sh
 ./scripts/package-release.sh "$rid" "$version" "$revision"

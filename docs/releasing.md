@@ -76,12 +76,14 @@ itself (Polar checkout, activation, offline grace) is described in the README's 
      `rainmeter-<ver>-source.zip` (the GPL source offer for the Rainmeter the Windows app bundles), and the Linux
      packages from [Linux release assets](#linux-release-assets).
    - **Mandatory GitHub bridge appcast (`UPLOAD=1 scripts/appcast.sh`):** required for `3.1.0` (the bridge release)
-     and every release marked GitHub `--latest` while `3.0.x` copies remain in the wild. Every existing `3.0.x` Mac
-     copy and every existing `3.0.x` Windows copy reads `https://github.com/rolottr/bambu-bar/releases/latest/download/appcast.xml`
-     and sends no `X-BambuBar-*` headers, so the `3.1.0` GitHub `appcast.xml` must keep GitHub release asset enclosures
-     for both macOS (`Bambu-Bar-3.1.0-macos.zip`) and Windows (`Bambu-Bar-3.1.0-windows-x64.exe`,
-     `Bambu-Bar-3.1.0-windows-arm64.exe`). From `3.1.0` onward, active Hero Supporters on both macOS and Windows check
-     `https://bambubar.app/appcast.xml` without license headers and download via gated `https://bambubar.app/api/updates/download` (unlicensed copies make zero update checks).
+     and every release marked GitHub `--latest` while `3.0.x` copies remain in the wild (enforced by
+     `scripts/check-release.sh`). Every existing `3.0.x` Mac copy and every existing `3.0.x` Windows copy reads
+     `https://github.com/rolottr/bambu-bar/releases/latest/download/appcast.xml` and sends no `X-BambuBar-*` headers,
+     so each `--latest` GitHub `appcast.xml` keeps GitHub release asset enclosures for both macOS
+     (`Bambu-Bar-<version>-macos.zip`) and Windows (`Bambu-Bar-<version>-windows-x64.exe`,
+     `Bambu-Bar-<version>-windows-arm64.exe`). From `3.1.0` onward, active Hero Supporters on both macOS and Windows
+     check `https://bambubar.app/appcast.xml` without license headers and download via gated
+     `https://bambubar.app/api/updates/download` (unlicensed copies make zero update checks).
    - **Pre-ship 3.0.x bridge verification:** on both macOS and Windows, install a `3.0.x` copy, run **Check for
      Updates…** against the staged GitHub bridge feed/release, and confirm it bridges cleanly to `3.1.0` with the
      supporter license and printer access codes intact (no Keychain ACL prompt, no new Polar activation slot consumed).
@@ -103,13 +105,13 @@ itself (Polar checkout, activation, offline grace) is described in the README's 
 
 ## Linux release assets
 
-All Linux packages publish onto the single unified `v<version>` GitHub release alongside the macOS and Windows assets (no separate `linux-v<version>-<pkgrel>` pre-release tag). Keep the release unpublished as `--latest` until `scripts/check-release.sh v<version>` passes for the macOS and Windows updaters. See [Linux installation](../LINUX.md) for desktop-specific downloads.
+All Linux packages publish onto the single unified `v<version>` GitHub release alongside the macOS and Windows assets (no separate `linux-v<version>-<pkgrel>` pre-release tag). Run `scripts/check-release.sh v<version>` to verify the macOS, Windows, and Linux assets (and signed appcast items) before marking `v<version>` `--latest`. See [Linux installation](../LINUX.md) for desktop-specific downloads.
 
 ### Native GitHub downloads
 
 Run `linux/scripts/build.sh` from the release source on x86_64 Linux, then `linux/scripts/package-native.sh gnome` or `linux/scripts/package-native.sh plasma` on Ubuntu 26.04 (`dpkg-deb`, `unzip`). On Omarchy run `linux/scripts/package-native.sh omarchy` as an ordinary user with `base-devel` installed. Collect the outputs under `build/linux/native-release/<version>/`.
 
-The Omarchy build uses the generated AUR recipe to produce the pacman package. Publish the matching source payload (`Bambu-Bar-<version>-omarchy-x86_64.tar.zst`) alongside the installable `.pkg.tar.zst` and both Ubuntu packages directly on the `v<version>` GitHub release. The generated `aur/PKGBUILD` and `aur/.SRCINFO` reference release tag `v<version>` (`releases/download/v$pkgver/Bambu-Bar-$pkgver-omarchy-x86_64.tar.zst`). Include both in the release assets. Compute checksums over the final artifacts. Test each installed package in its target desktop before publishing.
+The Omarchy build uses the generated AUR recipe to produce the pacman package. Publish the matching source payload (`Bambu-Bar-<version>-omarchy-x86_64.tar.zst`), the installable `.pkg.tar.zst`, both Ubuntu `.deb` packages, the AUR recipe archive (`bambu-bar-bin-<version>-1-aur.tar.gz`, containing `aur/PKGBUILD` and `aur/.SRCINFO`), and `SHA256SUMS` directly on the `v<version>` GitHub release. The generated `aur/PKGBUILD` and `aur/.SRCINFO` reference release tag `v<version>` (`releases/download/v$pkgver/Bambu-Bar-$pkgver-omarchy-x86_64.tar.zst`). Compute `SHA256SUMS` over the final Linux artifacts. With one unified `v<version>` tag, replacing a published Linux payload requires bumping the app version—never overwrite a published asset pinned by the AUR `sha256sums`. Test each installed package in its target desktop before publishing.
 
 ### Flatpak and standalone companions
 
@@ -129,7 +131,7 @@ Before publication, build the tagged source on the GNOME, KDE and Omarchy hosts;
 
 | Version | Channel | Build | Commit | Date | Status |
 | --- | --- | --- | --- | --- | --- |
-| 3.1.0 | GitHub (Mac) | 202611251745 | `v3.1.0` | 2026-11-25 | Published, latest release; zip SHA-256 `1d346e609edab1082f6bfa7b9b99734b1760b4c04b04a8a846ed119fd415ce3d`; GitHub bridge `appcast.xml` attached (the last one: later versions are announced on bambubar.app only) |
+| 3.1.0 | GitHub (Mac) | 202611251745 | `v3.1.0` | 2026-11-25 | Published, latest release; zip SHA-256 `1d346e609edab1082f6bfa7b9b99734b1760b4c04b04a8a846ed119fd415ce3d`; GitHub bridge `appcast.xml` attached (kept on `--latest` releases while `3.0.x` copies remain in the wild; `3.1.0+` Hero Supporters read `https://bambubar.app/appcast.xml`) |
 | 3.1.0 | GitHub (Windows) | Local build on the Windows VM | `v3.1.0` | 2026-11-25 | Published, unsigned; x64 SHA-256 `57fa14e5af919ee027c460d2598a88be483679bf58aaba7f62e6fc18a047f228`, ARM64 SHA-256 `e52f3e7380f3ff2a4db58cf5a6dfcd7db733749aa7ef3d24d8aee308577c9c47`; with `rainmeter-5.0.0.5293-source.zip` |
 | 3.1.0 | GitHub (Linux) | Local builds on the GNOME, KDE and Omarchy VMs | `linux-v3.1.0-1` | 2026-11-25 | Published, pre-release; GNOME .deb, Plasma .deb, Omarchy pacman package and AUR recipe; digests in its `SHA256SUMS` |
 | 3.1.0 | App Store | 20261125.1747 | `v3.1.0` | 2026-11-25 | Archived and exported locally; not uploaded |
