@@ -124,6 +124,8 @@ struct WidgetBackdrop: View {
 struct SmallWidgetView: View {
     var snapshot: SharedSnapshot
     var date: Date
+    /// No printer chosen while several are set up (see `FollowsMenuBarNote`).
+    var followsMenuBar = false
 
     var body: some View {
         let w = WidgetState(snapshot: snapshot, date: date)
@@ -143,7 +145,11 @@ struct SmallWidgetView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             Spacer(minLength: 4)
-            if let s = w.status, s.state.isActive, let spool = s.activeSpool, spool.isLoaded {
+            if followsMenuBar {
+                // In place of the filament line: there's no room for both.
+                FollowsMenuBarNote(wraps: true)
+                Spacer(minLength: 4)
+            } else if let s = w.status, s.state.isActive, let spool = s.activeSpool, spool.isLoaded {
                 // The filament going into the print.
                 HStack(spacing: 5) {
                     SpoolSwatch(spool: spool, active: true, size: 15)
@@ -350,6 +356,8 @@ struct MediumWidgetView: View {
     var snapshot: SharedSnapshot
     var date: Date
     var showsTemps = true
+    /// No printer chosen while several are set up (see `FollowsMenuBarNote`).
+    var followsMenuBar = false
 
     var body: some View {
         let w = WidgetState(snapshot: snapshot, date: date)
@@ -412,7 +420,10 @@ struct MediumWidgetView: View {
                     if let s = w.status { WidgetSpoolRow(status: s, size: 22) }
                 }
                 Spacer(minLength: 0)
-                if showsTemps, let s = w.status, s.state.isActive {
+                if followsMenuBar {
+                    // In place of the temperatures: there's no room for both.
+                    FollowsMenuBarNote()
+                } else if showsTemps, let s = w.status, s.state.isActive {
                     WidgetTemps(status: s)
                 }
             }
@@ -425,6 +436,8 @@ struct MediumWidgetView: View {
 struct LargeWidgetView: View {
     var snapshot: SharedSnapshot
     var date: Date
+    /// No printer chosen while several are set up (see `FollowsMenuBarNote`).
+    var followsMenuBar = false
 
     var body: some View {
         let w = WidgetState(snapshot: snapshot, date: date)
@@ -476,6 +489,7 @@ struct LargeWidgetView: View {
                 }
                 Spacer(minLength: 8)
                 footer(w, status: s)
+                if followsMenuBar { FollowsMenuBarNote().padding(.top, 6) }
             } else {
                 Spacer()
                 HStack(alignment: .top, spacing: 8) {
@@ -491,6 +505,7 @@ struct LargeWidgetView: View {
                 }
                 .padding(12)
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.07)))
+                if followsMenuBar { FollowsMenuBarNote().padding(.top, 8) }
             }
         }
     }
@@ -522,6 +537,29 @@ struct LargeWidgetView: View {
         f.unitsStyle = .short
         return f
     }()
+}
+
+/// A widget with no printer chosen shows the menu bar's printer, and with several printers that one moves (to
+/// whichever is printing). The note says so and where to choose, so two such widgets showing the same printer
+/// aren't a mystery.
+struct FollowsMenuBarNote: View {
+    /// The small widget is too narrow for one line: two, without the symbol.
+    var wraps = false
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            if !wraps {
+                Image(systemName: "menubar.rectangle").font(.system(size: 9, weight: .semibold))
+            }
+            Text("Follows the menu bar · Edit to choose",
+                 comment: "On a desktop widget with no printer chosen; Edit is the widget's Edit menu, where a printer is chosen")
+                .lineLimit(wraps ? 2 : 1)
+                .minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: wraps)
+        }
+        .font(.system(size: 10, weight: .medium))
+        .foregroundStyle(.secondary)
+    }
 }
 
 struct WidgetTempTile: View {

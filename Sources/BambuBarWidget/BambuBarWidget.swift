@@ -44,8 +44,19 @@ struct PrinterEntity: AppEntity {
 
 /// The printers come from the snapshot the app writes; the widget never talks to a printer itself.
 struct PrinterQuery: EntityQuery {
+    /// Every identifier gets an entity, also one the file doesn't list (the printer was removed from the app, or the
+    /// app is still writing the file). Left out, the widget's choice would come back empty, and an empty choice
+    /// follows the menu bar: the widget would show another printer. The widget shows a missing one as offline.
     func entities(for identifiers: [PrinterEntity.ID]) async throws -> [PrinterEntity] {
-        all().filter { identifiers.contains($0.id) }
+        let known = all()
+        return identifiers.map { id in
+            if let printer = known.first(where: { $0.id.caseInsensitiveCompare(id) == .orderedSame }) {
+                // The id as stored, so the system matches it to the widget's choice.
+                return PrinterEntity(id: id, name: printer.name, model: printer.model)
+            }
+            let missing = SharedSnapshot.missing(id, name: nil, model: nil, savedAt: Date())
+            return PrinterEntity(id: id, name: missing.printerName, model: missing.model)
+        }
     }
 
     func suggestedEntities() async throws -> [PrinterEntity] { all() }
@@ -69,6 +80,8 @@ struct SelectPrinterIntent: WidgetConfigurationIntent {
 struct Entry: TimelineEntry {
     var date: Date
     var snapshot: SharedSnapshot
+    /// No printer chosen while several are set up: the widget says it follows the menu bar.
+    var followsMenuBar = false
 }
 
 /// Reads the app's snapshot. While a print runs, it lays out entries every few minutes, so progress and time left
@@ -82,22 +95,24 @@ struct Provider: AppIntentTimelineProvider {
     func snapshot(for configuration: SelectPrinterIntent, in context: Context) async -> Entry {
         // The widget gallery shows a printer mid-print, so people see what they're adding.
         if context.isPreview { return Entry(date: Date(), snapshot: .placeholder) }
-        return Entry(date: Date(), snapshot: current(configuration, now: Date()))
+        let now = Date()
+        let (snapshot, follows) = current(configuration, now: now)
+        return Entry(date: now, snapshot: snapshot, followsMenuBar: follows)
     }
 
     func timeline(for configuration: SelectPrinterIntent, in context: Context) async -> Timeline<Entry> {
         let now = Date()
-        let snapshot = current(configuration, now: now)
+        let (snapshot, follows) = current(configuration, now: now)
         // Tells the app what this widget now shows, so it can tell a reload that got through from one macOS dropped.
         WidgetReceipts.record(snapshot, at: now)
-        var entries = [Entry(date: now, snapshot: snapshot)]
+        var entries = [Entry(date: now, snapshot: snapshot, followsMenuBar: follows)]
         let printing = snapshot.link == .online && snapshot.status?.state == .printing
         let projecting = snapshot.savedAt.addingTimeInterval(WidgetState.projectionWindow)
         if printing {
             var t = now
             while entries.count < 40 {
                 t = t.addingTimeInterval(t < projecting ? 300 : 900)
-                entries.append(Entry(date: t, snapshot: snapshot))
+                entries.append(Entry(date: t, snapshot: snapshot, followsMenuBar: follows))
             }
         }
         // The widget's own refreshes count against the same daily allowance as the app's requests, and the app asks
@@ -107,14 +122,16 @@ struct Provider: AppIntentTimelineProvider {
         return Timeline(entries: entries, policy: .after(next))
     }
 
-    private func current(_ configuration: SelectPrinterIntent, now: Date) -> SharedSnapshot {
-        guard let fleet = SharedStore.load() else { return .unconfigured(now) }
-        var snapshot = fleet.snapshot(for: configuration.printer?.id)
+    /// What the widget shows, and whether it follows the menu bar for want of a printer of its own.
+    private func current(_ configuration: SelectPrinterIntent, now: Date) -> (SharedSnapshot, Bool) {
+        guard let fleet = SharedStore.load() else { return (.unconfigured(now), false) }
+        let chosen = configuration.printer
+        var snapshot = fleet.snapshot(for: chosen?.id, name: chosen?.name, model: chosen?.model)
         // A snapshot the app hasn't refreshed for a while means the app (or printer) is gone; don't show stale progress.
         if snapshot.link == .online, now.timeIntervalSince(snapshot.savedAt) > 30 * 60 {
             snapshot.link = .offline
         }
-        return snapshot
+        return (snapshot, chosen == nil && fleet.printers.count > 1)
     }
 }
 
@@ -124,9 +141,9 @@ struct PrinterWidgetView: View {
 
     var body: some View {
         switch family {
-        case .systemMedium: MediumWidgetView(snapshot: entry.snapshot, date: entry.date)
-        case .systemLarge: LargeWidgetView(snapshot: entry.snapshot, date: entry.date)
-        default: SmallWidgetView(snapshot: entry.snapshot, date: entry.date)
+        case .systemMedium: MediumWidgetView(snapshot: entry.snapshot, date: entry.date, followsMenuBar: entry.followsMenuBar)
+        case .systemLarge: LargeWidgetView(snapshot: entry.snapshot, date: entry.date, followsMenuBar: entry.followsMenuBar)
+        default: SmallWidgetView(snapshot: entry.snapshot, date: entry.date, followsMenuBar: entry.followsMenuBar)
         }
     }
 }

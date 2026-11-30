@@ -51,6 +51,8 @@ public sealed class PrinterStore : Observable, IDisposable
     private Timer? _toastTimer;
     private DateTimeOffset _lastWidgetReload = DateTimeOffset.MinValue;
     private DateTimeOffset _lastSnapshotWrite = DateTimeOffset.MinValue;
+    /// <summary>While <see cref="Start"/> starts the printers: the widgets' snapshot waits until every printer is in it.</summary>
+    private bool _holdsWidgetSnapshot;
     private string _lastSavedKey = "";
     private string _lastWidgetKey = "";
 
@@ -253,10 +255,13 @@ public sealed class PrinterStore : Observable, IDisposable
             return;
         }
 
-        foreach (var config in LoadConfigs())
+        // The widgets' snapshot is written once, below, with every printer and the history in it. A printer's first
+        // connection phase used to write it as soon as that printer was added, listing only the printers added so
+        // far: a widget set to a later printer showed another one, and its state file was deleted as stale.
+        _holdsWidgetSnapshot = true;
+        foreach (var session in LoadConfigs().Select(Add).ToList())
         {
-            var session = Add(config);
-            if (Secrets.AccessCode(config.Serial) is { } code) session.Start(code, insecure: _insecureTls);
+            if (Secrets.AccessCode(session.Config.Serial) is { } code) session.Start(code, insecure: _insecureTls);
         }
         _history = _services.History.Load();
         Changed(nameof(History));
@@ -264,6 +269,7 @@ public sealed class PrinterStore : Observable, IDisposable
         if (_services.StartDiscoveryInBackground) _ = Task.Run(_discovery.Start);
         else _discovery.Start();
         ReloadSlicerPrinters();
+        _holdsWidgetSnapshot = false;
         WriteSnapshot(force: true);
     }
 
@@ -938,7 +944,7 @@ public sealed class PrinterStore : Observable, IDisposable
     private void WriteSnapshot(bool force)
     {
         // Demo and developer sessions must never show up in the real widgets.
-        if (IsDemo || _services.Widgets is not { } sink) return;
+        if (IsDemo || _holdsWidgetSnapshot || _services.Widgets is not { } sink) return;
         var fleet = Fleet;
         var key = string.Join("#", fleet.Printers.Select(snap =>
         {

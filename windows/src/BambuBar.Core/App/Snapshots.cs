@@ -18,6 +18,14 @@ public sealed record PrinterSnapshot
 
     public static PrinterSnapshot Unconfigured(DateTimeOffset now) =>
         new() { PrinterName = "Bambu Bar", Model = "P2S", Link = LinkState.Unconfigured, SavedAt = now };
+
+    /// <summary>A chosen printer the fleet doesn't list (removed from the app, or not added yet): offline, named
+    /// after its model, which the serial gives.</summary>
+    public static PrinterSnapshot Missing(string serial, DateTimeOffset savedAt)
+    {
+        var model = PrinterModel.Find("", serial)?.Name ?? "";
+        return new() { Serial = serial, PrinterName = model.Length > 0 ? model : serial, Model = model, Link = LinkState.Offline, SavedAt = savedAt };
+    }
 }
 
 /// <summary>Every printer, for the widgets.</summary>
@@ -28,12 +36,16 @@ public sealed record FleetSnapshot
     public string? MenuBarSerial { get; init; }
     public required DateTimeOffset SavedAt { get; init; }
 
-    /// <summary>The snapshot for a widget: its chosen printer, else the tray's, else the first.</summary>
+    /// <summary>The snapshot for a widget. One with a printer chosen shows that printer and no other, offline when
+    /// the fleet doesn't list it (<see cref="PrinterSnapshot.Missing"/>). Only one with none chosen follows the tray's
+    /// printer, else the first. Serials compare without case, as on the Mac.</summary>
     public PrinterSnapshot For(string? serial) =>
-        (serial is null ? null : Printers.FirstOrDefault(p => p.Serial == serial))
-        ?? (MenuBarSerial is null ? null : Printers.FirstOrDefault(p => p.Serial == MenuBarSerial))
-        ?? Printers.FirstOrDefault()
-        ?? PrinterSnapshot.Unconfigured(SavedAt);
+        serial is not null
+            ? Printers.FirstOrDefault(p => string.Equals(p.Serial, serial, StringComparison.OrdinalIgnoreCase))
+              ?? PrinterSnapshot.Missing(serial, SavedAt)
+            : (MenuBarSerial is null ? null : Printers.FirstOrDefault(p => p.Serial == MenuBarSerial))
+              ?? Printers.FirstOrDefault()
+              ?? PrinterSnapshot.Unconfigured(SavedAt);
 }
 
 /// <summary>The last few prints of every printer, newest first. Only what the app saw while running; it backs

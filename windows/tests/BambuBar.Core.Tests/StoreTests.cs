@@ -168,6 +168,51 @@ public sealed class StoreTests : IDisposable
         Assert.Equal("22e00a000000001", Assert.Single(saved.Get<List<PrinterConfig>>("printers")!).Serial);
     }
 
+    /// <summary>Item #112: each printer's first connection phase wrote the widgets' snapshot before the next printer was
+    /// added, so the first write listed one printer. A widget set to the other showed another printer (Linux cards)
+    /// or lost its state file as stale (Windows). The launch now writes once, with every printer.</summary>
+    [Fact]
+    public void TheLaunchWritesTheWidgetsOnceWithEveryPrinter()
+    {
+        new AppSettings(Path.Combine(_folder, "settings.json")).Set(AppSettings.Keys.Printers,
+            new List<PrinterConfig> { Printer("22E00A000000001", "P2S"), Printer("20P00A000000002", "X2D") });
+        var store = Store();
+        var writes = On(() =>
+        {
+            store.Secrets.SetAccessCode("12345678", "22E00A000000001");
+            store.Secrets.SetAccessCode("12345678", "20P00A000000002");
+            store.Start();
+            // Read on the store's context, before the refused connections report back.
+            return _recorder.Writes.ToList();
+        });
+        var write = Assert.Single(writes);
+        Assert.Equal(["22E00A000000001", "20P00A000000002"], write.Fleet.Printers.Select(p => p.Serial));
+    }
+
+    /// <summary>Item #112: a widget with a printer chosen shows that printer and no other.</summary>
+    [Fact]
+    public void AWidgetsChosenPrinterIsNeverAnother()
+    {
+        PrinterSnapshot Snap(string serial, string name) => new()
+        {
+            Serial = serial, PrinterName = name, Model = name, Link = PrinterSnapshot.LinkState.Online, SavedAt = DateTimeOffset.Now,
+        };
+        var onlyP2S = new FleetSnapshot { Printers = [Snap("22E00A000000001", "P2S")], MenuBarSerial = "22E00A000000001", SavedAt = DateTimeOffset.Now };
+        var missing = onlyP2S.For("20P00A000000002");
+        Assert.Equal("20P00A000000002", missing.Serial);
+        Assert.Equal("X2D", missing.PrinterName);
+        Assert.Equal(PrinterSnapshot.LinkState.Offline, missing.Link);
+        Assert.Null(missing.Status);
+
+        var both = onlyP2S with { Printers = [Snap("22E00A000000001", "P2S"), Snap("20P00A000000002", "X2D")] };
+        Assert.Equal("20P00A000000002", both.For("20p00a000000002").Serial);
+        Assert.Equal(PrinterSnapshot.LinkState.Online, both.For("20p00a000000002").Link);
+        // No printer chosen: the tray's, else the first (unchanged).
+        Assert.Equal("22E00A000000001", both.For(null).Serial);
+        Assert.Equal("20P00A000000002", (both with { MenuBarSerial = "20P00A000000002" }).For(null).Serial);
+        Assert.Equal(PrinterSnapshot.LinkState.Unconfigured, (both with { Printers = [] }).For(null).Link);
+    }
+
     [Fact]
     public void RenamingAndForgetting()
     {

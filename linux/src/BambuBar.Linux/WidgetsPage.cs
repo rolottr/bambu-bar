@@ -126,9 +126,15 @@ internal sealed partial class Shell
             var card = Module(); var title = Row(); var name = Label(Loc.T("Printer"), "heading"); name.SetHexpand(true); title.Append(name);
             title.Append(Button("edit-delete-symbolic", Loc.T("Remove"), () => Save(widgets.Where(w => w.Id != widget.Id).ToList()))); card.Append(title);
             var sessions = _store.Sessions.ToArray();
-            var printer = Gtk.DropDown.NewFromStrings([Loc.T("Automatic"), .. sessions.Select(s => s.Config.Name)]);
-            printer.SetSelected((uint)Math.Max(0, Array.FindIndex(sessions, s => s.Id == widget.Printer) + 1));
-            printer.OnNotify += (_, e) => { if (e.Pspec.GetName() == "selected") Replace(widget with { Printer = printer.GetSelected() == 0 ? null : sessions[(int)printer.GetSelected() - 1].Id }); };
+            // A printer removed from the app stays this widget's choice (it shows offline), listed last until changed.
+            var gone = widget.Printer is { } chosen && sessions.All(s => s.Id != chosen) ? PrinterSnapshot.Missing(chosen, default).PrinterName : null;
+            var printer = Gtk.DropDown.NewFromStrings([Loc.T("Automatic"), .. sessions.Select(s => s.Config.Name), .. gone is null ? Array.Empty<string>() : [gone]]);
+            printer.SetSelected(gone is not null ? (uint)sessions.Length + 1 : (uint)Math.Max(0, Array.FindIndex(sessions, s => s.Id == widget.Printer) + 1));
+            printer.OnNotify += (_, e) =>
+            {
+                if (e.Pspec.GetName() != "selected" || printer.GetSelected() > sessions.Length) return;
+                Replace(widget with { Printer = printer.GetSelected() == 0 ? null : sessions[(int)printer.GetSelected() - 1].Id });
+            };
             card.Append(printer);
             var choices = Row(); var sizes = new[] { "small", "medium", "large" }; var corners = new[] { "top-left", "top-right", "bottom-left", "bottom-right" };
             var size = Gtk.DropDown.NewFromStrings([Loc.T("Small"), Loc.T("Medium"), Loc.T("Large")]); size.SetSelected((uint)Math.Max(0, Array.IndexOf(sizes, widget.Size))); size.SetHexpand(true);
