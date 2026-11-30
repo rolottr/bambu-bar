@@ -486,6 +486,17 @@ public sealed class PrinterStore : Observable, IDisposable
         WriteSnapshot(force: true);
     }
 
+    /// <summary>Normalizes and ignores an HMS code for the given printer, even when no active issue is present.
+    /// Returns true if the code was valid and newly added.</summary>
+    public bool IgnoreCode(string serial, string code)
+    {
+        if (Session(serial) is not { } session || !session.Ignore(code)) return false;
+        SaveConfigs();
+        WriteSnapshot(force: true);
+        PrintersChanged();
+        return true;
+    }
+
     /// <summary>Shows an ignored code again (Printer page settings); it's back with the printer's next report.</summary>
     public void Unignore(string id, string serial)
     {
@@ -741,9 +752,17 @@ public sealed class PrinterStore : Observable, IDisposable
         var oldIds = (old?.Issues ?? []).Select(i => i.Id).ToHashSet();
         var freshIds = fresh.Issues.Select(i => i.Id).ToHashSet();
         foreach (var issue in fresh.Issues.Where(i => !oldIds.Contains(i.Id)))
-            Activity.Record(ActivityLog.Category.Issue, name, SanitizeActivity($"{issue.Id}: {issue.Message}"));
+        {
+            var ignorable = HmsCatalog.NormalizeCode(issue.Id);
+            Activity.Record(ActivityLog.Category.Issue, name, SanitizeActivity($"{issue.Id}: {issue.Message}"),
+                printerSerial: ignorable is not null ? session.Id : null, issueId: ignorable);
+        }
         foreach (var issue in (old?.Issues ?? []).Where(i => !freshIds.Contains(i.Id)))
-            Activity.Record(ActivityLog.Category.Issue, name, Loc.F("Cleared %@", issue.Id));
+        {
+            var ignorable = HmsCatalog.NormalizeCode(issue.Id);
+            Activity.Record(ActivityLog.Category.Issue, name, Loc.F("Cleared %@", issue.Id),
+                printerSerial: ignorable is not null ? session.Id : null, issueId: ignorable);
+        }
     }
 
     private readonly Dictionary<string, string> _lastCameraState = [];

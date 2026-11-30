@@ -115,6 +115,20 @@ ColumnLayout {
                             Symbol { Layout.alignment: Qt.AlignTop; kit: view.kit; name: entry.modelData.icon || ""; tint: view.tint(entry.modelData.category) }
                             Label { visible: !!entry.modelData.printer; Layout.alignment: Qt.AlignTop; text: entry.modelData.printer || ""; font.bold: true; color: view.kit.muted; textFormat: Text.PlainText }
                             Label { Layout.fillWidth: true; text: entry.modelData.summary || ""; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight; color: view.kit.foreground; textFormat: Text.PlainText }
+                            Field {
+                                visible: !!entry.modelData.canIgnore
+                                active: visible
+                                Layout.alignment: Qt.AlignVCenter
+                                kit: view.kit; controller: view.controller
+                                field: ({kind:"link", key:"activity-ignore:" + entry.modelData.id, label:view.labels.ignore || "Ignore", tooltip:view.labels.ignoreTooltip || ""})
+                            }
+                            Rectangle {
+                                visible: !!entry.modelData.isIgnored
+                                Layout.alignment: Qt.AlignVCenter
+                                implicitWidth: ignoredLabel.implicitWidth + 14; implicitHeight: ignoredLabel.implicitHeight + 4; radius: height / 2
+                                color: Qt.rgba(view.kit.muted.r, view.kit.muted.g, view.kit.muted.b, 0.14)
+                                Label { id: ignoredLabel; anchors.centerIn: parent; text: view.labels.ignored || "Ignored"; color: view.kit.muted; textFormat: Text.PlainText }
+                            }
                             Rectangle {
                                 visible: !!entry.modelData.outcome
                                 readonly property color ink: view.outcomeColor(entry.modelData.outcome)

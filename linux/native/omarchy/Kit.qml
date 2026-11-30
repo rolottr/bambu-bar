@@ -150,14 +150,27 @@ QtObject {
         RowLayout {
             property var field: ({})
             property var controller
-            Text { Layout.fillWidth: true; wrapMode: Text.Wrap; text: field.label || ""; color: Commons.Color.foreground; font: kit.nativeFont; textFormat: Text.PlainText }
+            Text { Layout.fillWidth: field.key !== "licenseKey" && field.key !== "ignoredCode"; wrapMode: Text.Wrap; text: field.label || ""; color: Commons.Color.foreground; font: kit.nativeFont; textFormat: Text.PlainText }
             Ui.TextField {
-                Layout.fillWidth: field.key === "licenseKey"
+                id: input
+                Layout.fillWidth: field.key === "licenseKey" || field.key === "ignoredCode"
                 Layout.preferredWidth: Math.min(220, parent.width * 0.58)
                 text: controller && controller.drafts[field.key] !== undefined ? controller.drafts[field.key] : field.value || ""
                 password: field.kind === "secret"
                 maximumLength: field.key === "accessCode" ? 8 : 256
                 onTextEdited: controller.setDraft(field.key, text)
+                Keys.onReturnPressed: if (field.key === "ignoredCode" && text.trim()) { controller.setDraft(field.key, text); controller.activate({kind:"button", key:"add-ignored-code"}) }
+                Keys.onEnterPressed: if (field.key === "ignoredCode" && text.trim()) { controller.setDraft(field.key, text); controller.activate({kind:"button", key:"add-ignored-code"}) }
+                Text {
+                    anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                    anchors.leftMargin: Commons.Style.spacing.controlPaddingX; anchors.rightMargin: Commons.Style.spacing.controlPaddingX
+                    visible: !input.text && !!field.note
+                    text: field.note || ""
+                    color: kit.muted
+                    font: kit.nativeFont
+                    elide: Text.ElideRight
+                    textFormat: Text.PlainText
+                }
             }
         }
     }

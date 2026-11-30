@@ -685,4 +685,124 @@ final class ShellAndStateTests: XCTestCase {
         XCTAssertTrue(full.contains(.camera))
         XCTAssertTrue(full.contains(.fleet))
     }
+
+    // MARK: - HMS Code Normalization, Ignoring & Activity Privacy
+
+    func testHMSCodeNormalizationAcceptsValidFormatsAndRejectsInvalid() {
+        let canonical = "HMS_0500_0500_0001_0031"
+        let validInputs = [
+            "HMS_0500_0500_0001_0031",
+            "hms_0500_0500_0001_0031",
+            "0500_0500_0001_0031",
+            "0500-0500-0001-0031",
+            "HMS-0500-0500-0001-0031",
+            "0500 0500 0001 0031",
+            "HMS 0500 0500 0001 0031",
+            "  hms_0500_0500_0001_0031 \n",
+            "\t0500-0500-0001-0031  ",
+        ]
+        for input in validInputs {
+            XCTAssertEqual(HMSCatalog.normalizeCode(input), canonical, "Expected valid HMS code for \(input.debugDescription)")
+        }
+        XCTAssertEqual(HMSCatalog.normalizeCode("0500-05ab-cdef-0031"), "HMS_0500_05AB_CDEF_0031")
+
+        let invalidInputs = [
+            "",
+            "   ",
+            "0700_8006",
+            "HMS_0700_8006",
+            "0500050000010031",
+            "HMS0500_0500_0001_0031",
+            "HMS_0500_0500_0001",
+            "HMS_0500_0500_0001_003",
+            "HMS_0500_0500_0001_00310",
+            "HMS_0500_0500_0001_0031_0000",
+            "HMS_0500__0500_0001_0031",
+            "HMS_0500_050G_0001_0031",
+            "HMS_0500_0500_0001_0031; rm -rf /",
+            "HMS_0500_0500_0001_0031\nfoo",
+            "0500_0500_0001_٠٥٠٠",
+            "not a code",
+        ]
+        for input in invalidInputs {
+            XCTAssertNil(HMSCatalog.normalizeCode(input), "Expected nil for invalid input \(input.debugDescription)")
+        }
+    }
+
+    func testPrinterConfigIgnoresCodeDeduplicatesFiltersAndUnignores() {
+        var config = PrinterConfig(host: "192.168.1.50", serial: "22E00A123456789", name: "Workshop", modelCode: "N7")
+
+        // Invalid input is rejected without persisting.
+        XCTAssertNil(config.ignoreCode("not-a-code"))
+        XCTAssertNil(config.ignoredIssues)
+
+        // Eric's transient 2-second alarm: ignore code manually even when no active issue is present.
+        XCTAssertEqual(config.ignoreCode(" 0500-0500-0001-0031 "), "HMS_0500_0500_0001_0031")
+        XCTAssertEqual(config.ignoredIssues, ["HMS_0500_0500_0001_0031"])
+        XCTAssertTrue(config.isIssueIgnored("HMS_0500_0500_0001_0031"))
+        XCTAssertTrue(config.isIssueIgnored("hms_0500_0500_0001_0031"))
+
+        // Duplicate in another format is rejected without creating duplicates.
+        XCTAssertNil(config.ignoreCode("hms_0500_0500_0001_0031"))
+        XCTAssertEqual(config.ignoredIssues, ["HMS_0500_0500_0001_0031"])
+
+        // Active & future occurrences of that code are filtered out, while other issues remain.
+        var status = PrinterStatus(issues: [
+            PrinterIssue(id: "HMS_0500_0500_0001_0031", severity: .serious, message: "Transient warning", wikiURL: nil),
+            PrinterIssue(id: "HMS_0700_2300_0002_0001", severity: .serious, message: "Filament ran out", wikiURL: nil),
+        ])
+        config.filterIgnoredIssues(in: &status)
+        XCTAssertEqual(status.issues.map(\.id), ["HMS_0700_2300_0002_0001"])
+
+        // Unignoring removes the code and clears empty array back to nil.
+        XCTAssertTrue(config.unignoreIssue("HMS_0500_0500_0001_0031"))
+        XCTAssertNil(config.ignoredIssues)
+        XCTAssertFalse(config.isIssueIgnored("HMS_0500_0500_0001_0031"))
+        XCTAssertFalse(config.unignoreIssue("HMS_0500_0500_0001_0031"))
+    }
+
+    @MainActor
+    func testActivityLogRecordsHMSIssueMetadataWithoutLeakingSerialIntoExportJSON() throws {
+        let serial = "22E00A123456789"
+        let code = "HMS_0500_0500_0001_0031"
+        let log = ActivityLog(capacity: 20)
+        log.record(
+            category: .issue,
+            printerName: "Workshop",
+            summary: "\(code): Camera stream hiccup at 192.168.1.42",
+            printerSerial: serial,
+            issueId: code
+        )
+        log.record(
+            category: .issue,
+            printerName: "Workshop",
+            summary: "Cleared \(code)",
+            printerSerial: serial,
+            issueId: code
+        )
+        XCTAssertEqual(log.allEntries.count, 2)
+        XCTAssertEqual(log.allEntries[0].printerSerial, serial)
+        XCTAssertEqual(log.allEntries[0].issueId, code)
+        XCTAssertEqual(log.allEntries[1].printerSerial, serial)
+        XCTAssertEqual(log.allEntries[1].issueId, code)
+
+        let data = try log.exportJSON(
+            capabilities: [],
+            appVersion: "3.1.0",
+            serials: [serial],
+            hosts: ["192.168.1.42"]
+        )
+        let json = try XCTUnwrap(String(data: data, encoding: .utf8))
+        XCTAssertFalse(json.contains(serial), "Exported JSON must never contain full printer serial")
+        XCTAssertFalse(json.contains("printerSerial"), "Exported JSON must not serialize printerSerial key")
+        XCTAssertFalse(json.contains("issueId"), "Exported JSON must not serialize issueId key")
+        XCTAssertFalse(json.contains("192.168.1.42"), "Exported JSON must redact IP addresses")
+
+        let decoded = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let events = try XCTUnwrap(decoded["events"] as? [[String: Any]])
+        XCTAssertEqual(events.count, 2)
+        for event in events {
+            XCTAssertEqual(Set(event.keys), Set(["category", "id", "printerName", "summary", "timestamp"]))
+        }
+    }
 }

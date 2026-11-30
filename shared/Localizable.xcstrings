@@ -8141,6 +8141,113 @@
         }
       }
     },
+    "Add": {
+      "comment": "Printers page: add an HMS code to the ignored list",
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přidat"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hinzufügen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hozzáadás"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungi"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "追加"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "추가"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toevoegen"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lägg till"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ekle"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Додати"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加入"
+          }
+        }
+      }
+    },
     "Add All %lld": {
       "localizations": {
         "cs": {
@@ -9602,6 +9709,113 @@
           "stringUnit": {
             "state": "translated",
             "value": "請前往「系統設定」→「一般」→「登入項目與延伸功能」允許 Bambu Bar。"
+          }
+        }
+      }
+    },
+    "Already ignored": {
+      "comment": "Printers page: inline notice when an entered HMS code is already ignored",
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Již ignorováno"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereits ignoriert"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya ignorado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déjà ignoré"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Már mellőzve van"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Già ignorato"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すでに無視されています"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미 무시됨"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al genegeerd"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Już ignorowany"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Já ignorado"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уже игнорируется"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redan ignorerad"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaten yok sayılıyor"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уже ігнорується"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已忽略"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已忽略"
           }
         }
       }
@@ -29098,6 +29312,113 @@
         }
       }
     },
+    "Enter a code like HMS_0500_0500_0001_0031": {
+      "comment": "Printers page: validation error when an entered HMS code is invalid",
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zadejte kód ve formátu HMS_0500_0500_0001_0031"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geben Sie einen Code wie HMS_0500_0500_0001_0031 ein"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduzca un código como HMS_0500_0500_0001_0031"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisissez un code comme HMS_0500_0500_0001_0031"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adj meg egy olyan kódot, mint HMS_0500_0500_0001_0031"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inserisci un codice come HMS_0500_0500_0001_0031"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HMS_0500_0500_0001_0031 のようなコードを入力してください"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HMS_0500_0500_0001_0031 같은 코드를 입력하세요"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voer een code in zoals HMS_0500_0500_0001_0031"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wpisz kod w formacie HMS_0500_0500_0001_0031"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Digite um código como HMS_0500_0500_0001_0031"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите код в формате HMS_0500_0500_0001_0031"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ange en kod som HMS_0500_0500_0001_0031"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HMS_0500_0500_0001_0031 gibi bir kod gir"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введіть код у форматі HMS_0500_0500_0001_0031"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入类似 HMS_0500_0500_0001_0031 的代码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請輸入類似 HMS_0500_0500_0001_0031 的代碼"
+          }
+        }
+      }
+    },
     "Enter address manually": {
       "localizations": {
         "cs": {
@@ -34117,6 +34438,113 @@
         }
       }
     },
+    "HMS code": {
+      "comment": "Printers page: field for manually entering an HMS code to ignore",
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kód HMS"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HMS-Code"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Código HMS"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code HMS"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HMS-kód"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codice HMS"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HMSコード"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HMS 코드"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HMS-code"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kod HMS"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Código HMS"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Код HMS"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HMS-kod"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HMS kodu"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Код HMS"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HMS 代码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HMS 代碼"
+          }
+        }
+      }
+    },
     "Hardened steel": {
       "localizations": {
         "cs": {
@@ -37095,6 +37523,113 @@
           "stringUnit": {
             "state": "translated",
             "value": "忽略"
+          }
+        }
+      }
+    },
+    "Ignored": {
+      "comment": "Activity page: this issue code is already ignored for this printer",
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignorováno"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignoriert"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignorado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignoré"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mellőzve"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignorato"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無視済み"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "무시됨"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Genegeerd"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignorowany"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignorado"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Игнорируется"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignorerad"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yok sayıldı"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ігнорується"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已忽略"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已忽略"
           }
         }
       }
@@ -78506,108 +79041,108 @@
         }
       }
     },
-    "To stop showing a code for this printer, click **Ignore** next to the issue on the Printer page.": {
+    "To stop showing a code for this printer, click **Ignore** on an issue or in Activity, or enter a code below.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chcete-li kód u této tiskárny přestat zobrazovat, klikněte na stránce Tiskárna vedle hlášení na **Ignorovat**."
+            "value": "Chcete-li kód u této tiskárny přestat zobrazovat, klikněte na **Ignorovat** u hlášení nebo na stránce Aktivita, případně kód zadejte níže."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Um einen Code für diesen Drucker nicht mehr anzuzeigen, klicken Sie auf der Seite „Drucker“ neben der Meldung auf **Ignorieren**."
+            "value": "Um einen Code für diesen Drucker nicht mehr anzuzeigen, klicken Sie bei einer Meldung oder unter „Aktivität“ auf **Ignorieren** oder geben Sie unten einen Code ein."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para dejar de mostrar un código para esta impresora, haga clic en **Ignorar** junto al aviso en la página Impresora."
+            "value": "Para dejar de mostrar un código para esta impresora, haga clic en **Ignorar** en un aviso o en Actividad, o introduzca un código abajo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pour ne plus afficher un code pour cette imprimante, cliquez sur **Ignorer** à côté du message dans la page Imprimante."
+            "value": "Pour ne plus afficher un code pour cette imprimante, cliquez sur **Ignorer** sur un message ou dans Activité, ou saisissez un code ci-dessous."
           }
         },
         "hu": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ha egy kódot ennél a nyomtatónál nem szeretnél többé látni, kattints a Nyomtató oldalon az üzenet melletti **Mellőzés** gombra."
+            "value": "Ha egy kódot ennél a nyomtatónál nem szeretnél többé látni, kattints a **Mellőzés** gombra egy üzenetnél vagy a Tevékenység oldalon, vagy adj meg egy kódot alább."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Per non mostrare più un codice per questa stampante, fai clic su **Ignora** accanto al messaggio nella pagina Stampante."
+            "value": "Per non mostrare più un codice per questa stampante, fai clic su **Ignora** su un messaggio o in Attività, oppure inserisci un codice qui sotto."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このプリンターでコードを表示しないようにするには、「プリンター」ページでメッセージの横にある**無視**をクリックします。"
+            "value": "このプリンターでコードを表示しないようにするには、メッセージまたは「アクティビティ」で**無視**をクリックするか、下にコードを入力します。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 프린터에서 코드를 더 이상 표시하지 않으려면 프린터 페이지에서 메시지 옆의 **무시**를 클릭하세요."
+            "value": "이 프린터에서 코드를 더 이상 표시하지 않으려면 메시지나 활동에서 **무시**를 클릭하거나 아래에 코드를 입력하세요."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Klik op de pagina Printer naast de melding op **Negeer** om een code voor deze printer niet meer te tonen."
+            "value": "Klik bij een melding of in Activiteit op **Negeer**, of voer hieronder een code in om een code voor deze printer niet meer te tonen."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aby przestać pokazywać kod dla tej drukarki, kliknij **Ignoruj** obok komunikatu na stronie Drukarka."
+            "value": "Aby przestać pokazywać kod dla tej drukarki, kliknij **Ignoruj** przy komunikacie lub na stronie Aktywność, albo wpisz kod poniżej."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para deixar de mostrar um código para esta impressora, clique em **Ignorar** ao lado do aviso na página Impressora."
+            "value": "Para deixar de mostrar um código para esta impressora, clique em **Ignorar** em um aviso ou em Atividade, ou digite um código abaixo."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Чтобы больше не показывать код для этого принтера, нажмите **Игнорировать** рядом с сообщением на странице «Принтер»."
+            "value": "Чтобы больше не показывать код для этого принтера, нажмите **Игнорировать** рядом с сообщением или в разделе «Активность», либо введите код ниже."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Om du inte vill se en kod för den här skrivaren igen klickar du på **Ignorera** bredvid meddelandet på sidan Skrivare."
+            "value": "Om du inte vill se en kod för den här skrivaren igen klickar du på **Ignorera** vid ett meddelande eller i Aktivitet, eller anger en kod nedan."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bir kodu bu yazıcı için artık göstermemek için Yazıcı sayfasında mesajın yanındaki **Yok say** düğmesine tıkla."
+            "value": "Bir kodu bu yazıcı için artık göstermemek için bir mesajda veya Etkinlik sayfasında **Yok say** düğmesine tıkla ya da aşağıya bir kod gir."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Щоб більше не показувати код для цього принтера, натисніть **Ігнорувати** поруч із повідомленням на сторінці «Принтер»."
+            "value": "Щоб більше не показувати код для цього принтера, натисніть **Ігнорувати** біля повідомлення або в розділі «Активність», або введіть код нижче."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "要不再为这台打印机显示某个代码，请在“打印机”页面中点按该消息旁的**忽略**。"
+            "value": "要不再为这台打印机显示某个代码，请在消息旁或“活动”中点按**忽略**，或在下方输入代码。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "若要不再為這台印表機顯示某個代碼，請在「印表機」頁面中按一下該訊息旁的**忽略**。"
+            "value": "若要不再為這台印表機顯示某個代碼，請在訊息旁或「活動」中按一下**忽略**，或在下方輸入代碼。"
           }
         }
       }

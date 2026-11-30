@@ -10,6 +10,8 @@ struct PrinterSettingsGroup: View {
     @State private var code = ""
     @State private var editingConnection = false
     @State private var confirmForget = false
+    @State private var newIgnoredCode = ""
+    @State private var ignoredCodeFeedback: (message: String, isError: Bool)? = nil
 
     var body: some View {
         Group {
@@ -104,6 +106,10 @@ struct PrinterSettingsGroup: View {
         }
         .onAppear { name = store.config?.name ?? "" }
         .onChange(of: store.config) { name = store.config?.name ?? "" }
+        .onChange(of: store.config?.serial) {
+            newIgnoredCode = ""
+            ignoredCodeFeedback = nil
+        }
         .alert("Forget \(store.printerName)?", isPresented: $confirmForget) {
             Button("Forget", role: .destructive) { if let serial = store.config?.serial { store.forget(serial) } }
             Button("Cancel", role: .cancel) {}
@@ -119,8 +125,8 @@ struct PrinterSettingsGroup: View {
         return "Shows the printer's live view."
     }
 
-    /// The codes hidden with Ignore next to an issue, each with Bambu's text for this model and a way to show it again.
-    /// Codes are only added from an issue the printer reported, never typed in.
+    /// The codes hidden for this printer, each with Bambu's text for this model and a way to show it again,
+    /// plus an inline field to add an HMS code manually.
     @ViewBuilder private func ignoredCodes(_ config: PrinterConfig) -> some View {
         let ids = config.ignoredIssues ?? []
         Divider()
@@ -128,7 +134,7 @@ struct PrinterSettingsGroup: View {
             if ids.isEmpty { Text("None", comment: "Printers page: no ignored codes").foregroundStyle(.secondary) }
         }
         if ids.isEmpty {
-            Text("To stop showing a code for this printer, click **Ignore** next to the issue on the Printer page.")
+            Text("To stop showing a code for this printer, click **Ignore** on an issue or in Activity, or enter a code below.")
                 .font(.system(size: 11.5)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -146,6 +152,59 @@ struct PrinterSettingsGroup: View {
                     .controlSize(.small)
                     .help("Remove this code from the ignored codes")
             }
+        }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                TextField(
+                    String(localized: "HMS code", comment: "Printers page: field for manually entering an HMS code to ignore"),
+                    text: $newIgnoredCode,
+                    prompt: Text(verbatim: "HMS_0500_0500_0001_0031")
+                )
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: 12, design: .monospaced))
+                .frame(maxWidth: 240)
+                .onSubmit { addIgnoredCode(for: config.serial) }
+                .onChange(of: newIgnoredCode) { _, _ in
+                    if ignoredCodeFeedback != nil { ignoredCodeFeedback = nil }
+                }
+                Button(String(localized: "Add", comment: "Printers page: add an HMS code to the ignored list")) {
+                    addIgnoredCode(for: config.serial)
+                }
+                .controlSize(.small)
+                .disabled(newIgnoredCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            if let feedback = ignoredCodeFeedback {
+                Text(feedback.message)
+                    .font(.system(size: 11))
+                    .foregroundStyle(feedback.isError ? Palette.failed : .secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func addIgnoredCode(for serial: String) {
+        let trimmed = newIgnoredCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        guard let normalized = HMSCatalog.normalizeCode(trimmed) else {
+            ignoredCodeFeedback = (
+                String(localized: "Enter a code like HMS_0500_0500_0001_0031",
+                       comment: "Printers page: validation error when an entered HMS code is invalid"),
+                true
+            )
+            return
+        }
+        if store.session(serial)?.isIgnored(normalized) == true {
+            ignoredCodeFeedback = (
+                String(localized: "Already ignored",
+                       comment: "Printers page: inline notice when an entered HMS code is already ignored"),
+                false
+            )
+            return
+        }
+        if store.ignore(code: normalized, for: serial) {
+            newIgnoredCode = ""
+            ignoredCodeFeedback = nil
         }
     }
 

@@ -35,6 +35,53 @@ final class HMSCatalog {
         return id.uppercased().hasPrefix("HMS_") ? hmsText(hex, model: model) : errorText(hex, model: model)
     }
 
+    /// Normalizes a user-supplied or printer-reported HMS code into canonical `HMS_XXXX_XXXX_XXXX_XXXX` form
+    /// (four groups of four uppercase ASCII hex digits). Accepts optional `HMS` prefix and `_`, `-`, or space
+    /// separators with leading/trailing whitespace. Returns `nil` for anything else.
+    static func normalizeCode(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let bytes = Array(trimmed.utf8)
+        let bodyStart: Int
+        if bytes.count == 23 {
+            guard (bytes[0] == 0x48 || bytes[0] == 0x68), // H / h
+                  (bytes[1] == 0x4D || bytes[1] == 0x6D), // M / m
+                  (bytes[2] == 0x53 || bytes[2] == 0x73), // S / s
+                  isCodeSeparator(bytes[3]) else { return nil }
+            bodyStart = 4
+        } else if bytes.count == 19 {
+            bodyStart = 0
+        } else {
+            return nil
+        }
+
+        var out: [UInt8] = [0x48, 0x4D, 0x53, 0x5F] // "HMS_"
+        out.reserveCapacity(23)
+        for group in 0..<4 {
+            let groupStart = bodyStart + group * 5
+            if group > 0 {
+                guard isCodeSeparator(bytes[groupStart - 1]) else { return nil }
+                out.append(0x5F) // '_'
+            }
+            for offset in 0..<4 {
+                guard let upper = upperASCIIHex(bytes[groupStart + offset]) else { return nil }
+                out.append(upper)
+            }
+        }
+        return String(decoding: out, as: UTF8.self)
+    }
+
+    private static func isCodeSeparator(_ byte: UInt8) -> Bool {
+        byte == 0x5F || byte == 0x2D || byte == 0x20 // '_', '-', ' '
+    }
+
+    private static func upperASCIIHex(_ byte: UInt8) -> UInt8? {
+        switch byte {
+        case 0x30...0x39, 0x41...0x46: return byte          // '0'-'9', 'A'-'F'
+        case 0x61...0x66: return byte - 32                   // 'a'-'f' -> 'A'-'F'
+        default: return nil
+        }
+    }
+
     private func text(_ key: String, _ model: String?, _ table: KeyPath<Table, [String: String]>) -> String? {
         let model = model?.uppercased()
         func find(in tables: Tables) -> String? {

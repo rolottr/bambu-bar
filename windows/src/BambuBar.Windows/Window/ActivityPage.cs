@@ -9,6 +9,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using BambuBar.Core;
 using BambuBar.Core.App;
+using BambuBar.Core.Model;
 using BambuBar.Theme;
 
 namespace BambuBar.AppWindow;
@@ -242,13 +243,14 @@ internal sealed class ActivityPage(WindowContext ctx) : Page(ctx)
         }
     }
 
-    /// <summary>Draws the list again when the log, the filter or the number shown changed since it was drawn.</summary>
+    /// <summary>Draws the list again when the log, the filter, ignored codes or the number shown changed since it was drawn.</summary>
     private void RenderEvents()
     {
         var log = Store.Activity;
         _clear.IsEnabled = log.Count > 0;
         var showPrinter = Store.HasMultiplePrinters;
-        _events.Show(string.Create(CultureInfo.InvariantCulture, $"{log.Version}|{_filter}|{_limit}|{showPrinter}|{Loc.Language}"),
+        var ignoredKey = string.Join(';', Store.Sessions.Select(s => $"{s.Id}:{string.Join(',', s.Config.IgnoredIssues ?? [])}"));
+        _events.Show(string.Create(CultureInfo.InvariantCulture, $"{log.Version}|{_filter}|{_limit}|{showPrinter}|{Loc.Language}|{ignoredKey}"),
             () => Events(log, showPrinter));
     }
 
@@ -298,8 +300,8 @@ internal sealed class ActivityPage(WindowContext ctx) : Page(ctx)
         static void Stay(object sender, RequestBringIntoViewEventArgs e) => e.Handled = true;
     }
 
-    /// <summary>One event: the category's icon, the printer (with several) and what happened, how the command went, and
-    /// when. Read as one line.</summary>
+    /// <summary>One event: the category's icon, the printer (with several) and what happened, optional Ignore action
+    /// for ignorable HMS codes, how the command went, and when.</summary>
     private FrameworkElement Row(ActivityLog.Entry entry, bool showPrinter)
     {
         // Redacted once more, as the Mac's rows are: an address inside a printer's name stays out of the list too.
@@ -307,6 +309,10 @@ internal sealed class ActivityPage(WindowContext ctx) : Page(ctx)
         var summary = ActivityLog.Redact(entry.Summary);
         var outcome = entry.Outcome is { } o ? ActivityLog.Title(o) : "";
         var time = entry.Timestamp.ToLocalTime().ToString("T", CultureInfo.CurrentCulture);
+        var session = entry.PrinterSerial is { } serial ? Store.Session(serial) : null;
+        var code = session is not null ? HmsCatalog.NormalizeCode(entry.IssueId) : null;
+        var isIgnored = code is not null && session!.IsIgnored(code);
+        var canIgnore = code is not null && !isIgnored;
 
         var icon = CategoryIcon(entry.Category);
         icon.Width = 18;
@@ -326,14 +332,43 @@ internal sealed class ActivityPage(WindowContext ctx) : Page(ctx)
         clock.Margin = new Thickness(10, 1, 0, 0);
         clock.VerticalAlignment = VerticalAlignment.Top;
 
-        var grid = Ui.Columns("Auto", "*", "Auto", "Auto");
+        var grid = Ui.Columns("Auto", "*", "Auto", "Auto", "Auto");
         grid.Children.Add(Ui.At(icon, 0));
         grid.Children.Add(Ui.At(text, 1));
-        if (entry.Outcome is { } result) grid.Children.Add(Ui.At(Badge(result, outcome), 2));
-        grid.Children.Add(Ui.At(clock, 3));
-        var row = Ui.ReadAsOne(grid, string.Join(", ", new[] { printer, summary, outcome, time }.Where(part => part.Length > 0)));
+        if (canIgnore)
+        {
+            var targetSerial = session!.Id;
+            var targetCode = code!;
+            var ignore = W.Link(Loc.T("Ignore"), () => Store.IgnoreCode(targetSerial, targetCode), size: WRamp.Note);
+            ignore.Margin = new Thickness(10, -2, 0, 0);
+            ignore.VerticalAlignment = VerticalAlignment.Top;
+            Ui.Tip(ignore, Loc.T("Never show this code for this printer. You can show it again at the bottom of the Printer page."));
+            AutomationProperties.SetName(ignore, $"{Loc.T("Ignore")} {targetCode}");
+            grid.Children.Add(Ui.At(ignore, 2));
+        }
+        else if (isIgnored)
+        {
+            grid.Children.Add(Ui.At(IgnoredBadge(), 2));
+        }
+        if (entry.Outcome is { } result) grid.Children.Add(Ui.At(Badge(result, outcome), 3));
+        grid.Children.Add(Ui.At(clock, 4));
+        var spoken = string.Join(", ", new[] { printer, summary, isIgnored ? Loc.T("Ignored") : "", outcome, time }.Where(part => part.Length > 0));
+        Border row = canIgnore ? Ui.Group(grid, spoken) : Ui.ReadAsOne(grid, spoken);
         row.Padding = new Thickness(14, 7, 14, 7);
         return row;
+    }
+
+    private static Border IgnoredBadge()
+    {
+        var label = Ui.Text(Loc.T("Ignored"), Ramp.Caption, FontWeights.Medium, ThemeKeys.TextSecondary);
+        var badge = new Border
+        {
+            Child = label, CornerRadius = Metrics.Pill, Padding = new Thickness(7, 1, 7, 2), Margin = new Thickness(10, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Top,
+        };
+        Ui.Capsule(badge);
+        badge.SetResourceReference(Border.BackgroundProperty, ThemeKeys.Track);
+        return badge;
     }
 
     /// <summary>The Mac's tints: the accent for connections and commands, green for prints, amber for issues.</summary>

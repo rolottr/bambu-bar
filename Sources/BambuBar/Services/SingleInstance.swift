@@ -275,15 +275,47 @@ final class ActivityLog {
         let printerName: String
         let summary: String
         let outcome: Outcome?
+        /// In-memory only: never serialized into exported JSON.
+        let printerSerial: String?
+        /// In-memory only: normalized ignorable HMS code (`HMS_XXXX_XXXX_XXXX_XXXX`), never serialized into exported JSON.
+        let issueId: String?
+
+        private enum CodingKeys: String, CodingKey {
+            case id, timestamp, category, printerName, summary, outcome
+        }
 
         init(id: UUID = UUID(), timestamp: Date = Date(), category: Category, printerName: String,
-             summary: String, outcome: Outcome? = nil) {
+             summary: String, outcome: Outcome? = nil, printerSerial: String? = nil, issueId: String? = nil) {
             self.id = id
             self.timestamp = timestamp
             self.category = category
             self.printerName = printerName
             self.summary = summary
             self.outcome = outcome
+            self.printerSerial = printerSerial
+            self.issueId = issueId
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(UUID.self, forKey: .id)
+            timestamp = try c.decode(Date.self, forKey: .timestamp)
+            category = try c.decode(Category.self, forKey: .category)
+            printerName = try c.decode(String.self, forKey: .printerName)
+            summary = try c.decode(String.self, forKey: .summary)
+            outcome = try c.decodeIfPresent(Outcome.self, forKey: .outcome)
+            printerSerial = nil
+            issueId = nil
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encode(timestamp, forKey: .timestamp)
+            try c.encode(category, forKey: .category)
+            try c.encode(printerName, forKey: .printerName)
+            try c.encode(summary, forKey: .summary)
+            try c.encodeIfPresent(outcome, forKey: .outcome)
         }
     }
 
@@ -360,8 +392,10 @@ final class ActivityLog {
         record(category: .connection, printerName: printerName, summary: summary, timestamp: timestamp)
     }
 
-    func record(category: Category, printerName: String, summary: String, outcome: Outcome? = nil, timestamp: Date = Date()) {
-        let entry = Entry(timestamp: timestamp, category: category, printerName: printerName, summary: summary, outcome: outcome)
+    func record(category: Category, printerName: String, summary: String, outcome: Outcome? = nil,
+                printerSerial: String? = nil, issueId: String? = nil, timestamp: Date = Date()) {
+        let entry = Entry(timestamp: timestamp, category: category, printerName: printerName, summary: summary,
+                          outcome: outcome, printerSerial: printerSerial, issueId: issueId)
         buffer.append(entry)
         if buffer.count > capacity {
             buffer.removeFirst(buffer.count - capacity)
@@ -465,7 +499,9 @@ final class ActivityLog {
                 category: entry.category,
                 printerName: Self.redact(entry.printerName, serials: serials, hosts: hosts, accessCodes: accessCodes),
                 summary: Self.redact(entry.summary, serials: serials, hosts: hosts, accessCodes: accessCodes),
-                outcome: entry.outcome
+                outcome: entry.outcome,
+                printerSerial: nil,
+                issueId: nil
             )
         }
         let sanitizedCaps = capabilities.map { cap in

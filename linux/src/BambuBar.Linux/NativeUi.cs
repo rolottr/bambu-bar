@@ -25,6 +25,8 @@ internal sealed partial class Shell
     private bool _nativeQueued;
     private string _nativePage = "Printer";
     private string _nativeError = "";
+    private string _nativeIgnoredCodeFeedback = "";
+    private bool _nativeIgnoredCodeIsError;
     private NativeCameraViewer? _nativeCamera;
     private bool _nativeCameraRequested;
     private TaskCompletionSource<bool>? _nativeCapture;
@@ -207,6 +209,10 @@ internal sealed partial class Shell
             settings.Add(Text(id, HmsCatalog.Shared.IssueText(id, session.Id[..Math.Min(3, session.Id.Length)]) ?? ""));
             settings.Add(ActionField("unignore:" + id, "Show Again"));
         }
+        settings.Add(new UiField("ignoredCode", Loc.T("HMS code"), "input", "", note: "HMS_0500_0500_0001_0031"));
+        settings.Add(ActionField("add-ignored-code", "Add"));
+        if (_nativeIgnoredCodeFeedback.Length > 0)
+            settings.Add(new UiField("ignoredCodeError", "", _nativeIgnoredCodeIsError ? "field-error" : "paragraph", _nativeIgnoredCodeFeedback));
         settings.Add(ActionField("forget", "Forget Printer…", "confirmation") with { value = Loc.T("Bambu Bar follows the printer if its IP address changes.") });
         sections.Add(Section("Settings", settings.ToArray()));
         return sections.ToArray();
@@ -334,10 +340,11 @@ internal sealed partial class Shell
             else if (action.StartsWith("navigate:") && (_pages.Contains(action[9..]) || action is "navigate:Setup" or "navigate:Printers")) {
                 var next = action == "navigate:Printers" ? "Printer" : action[9..];
                 if (next == "Activity" && _nativePage != "Activity") ResetActivityView();
+                _nativeIgnoredCodeFeedback = "";
                 _nativePage = next;
                 if (_nativeCameraRequested) { _nativeCameraRequested = false; _native?.Send(new { type = "show-camera" }); }
             }
-            else if (action.StartsWith("unignore:") && s?.Config.IgnoredIssues?.Contains(action[9..]) == true) _store.Unignore(action[9..], s.Id);
+            else if (action.StartsWith("unignore:") && s?.Config.IgnoredIssues?.Contains(action[9..]) == true) { _nativeIgnoredCodeFeedback = ""; _store.Unignore(action[9..], s.Id); }
             else if (action.StartsWith("remove-widget:")) { var widgets = _settings.Get<List<DesktopWidgetConfig>>("linuxWidgets") ?? []; widgets.RemoveAll(w => w.Id == action[14..]); _settings.Set("linuxWidgets", widgets); }
             else if (action.StartsWith("choose:") && _store.Discovered.FirstOrDefault(p => p.Serial == action[7..]) is {} found)
                 _native?.Send(new { type = "prefill", fields = new { newName = found.Name, host = found.Host, serial = found.Serial } });
@@ -351,7 +358,7 @@ internal sealed partial class Shell
             {
                 case "ready": break;
                 case "capture-result": _nativeCapture?.TrySetResult(yes); break;
-                case "select": _nativeCamera?.Dispose(); _nativeCamera = null; _native?.Send(new { type = "close-camera" }); _store.Select(text); break;
+                case "select": _nativeCamera?.Dispose(); _nativeCamera = null; _nativeIgnoredCodeFeedback = ""; _native?.Send(new { type = "close-camera" }); _store.Select(text); break;
                 case "visible": if (!yes) { _nativeCamera?.Dispose(); _nativeCamera = null; } break;
                 case "camera":
                     _nativeCamera?.Dispose(); _nativeCamera = null;
@@ -383,6 +390,30 @@ internal sealed partial class Shell
                     var strings = Strings.LoadFor(c => text == "" ? c.Match(CultureInfo.CurrentUICulture) : text); strings.Use(text == "" ? strings.Match(CultureInfo.CurrentUICulture) : text); break;
                 case "use-announced-name": if (s is not null && _store.AnnouncedName(s.Id) is { } announced) _store.Rename(s.Id, announced); break;
                 case "ignore-issue": if (s?.Status?.MostSevereIssue is { } shown && shown.Id == text) _store.Ignore(shown, s.Id); break;
+                case "add-ignored-code":
+                    if (s is not null)
+                    {
+                        var raw = Field("ignoredCode").Trim();
+                        if (raw.Length == 0) break;
+                        var normalized = HmsCatalog.NormalizeCode(raw);
+                        if (normalized is null)
+                        {
+                            _nativeIgnoredCodeFeedback = Loc.T("Enter a code like HMS_0500_0500_0001_0031");
+                            _nativeIgnoredCodeIsError = true;
+                        }
+                        else if (s.IsIgnored(normalized))
+                        {
+                            _nativeIgnoredCodeFeedback = Loc.T("Already ignored");
+                            _nativeIgnoredCodeIsError = false;
+                        }
+                        else if (_store.IgnoreCode(s.Id, normalized))
+                        {
+                            _nativeIgnoredCodeFeedback = "";
+                            _nativeIgnoredCodeIsError = false;
+                            _native?.Send(new { type = "ignored-code-added" });
+                        }
+                    }
+                    break;
                 case "rename": if (s is not null && Field("name").Trim() is { Length: > 0 and <= 120 } name) _store.Rename(s.Id, name); break;
                 case "save-address":
                     var address = Field("existingHost").Trim();

@@ -171,7 +171,7 @@ public sealed class TextField : Border
     public TextBox? Box { get; }
     public PasswordBox? Secret { get; }
 
-    public TextField(string name, bool secret = false, double width = double.NaN)
+    public TextField(string name, bool secret = false, double width = double.NaN, string? placeholder = null, bool mono = false)
     {
         CornerRadius = Metrics.Control;
         BorderThickness = new Thickness(1);
@@ -193,15 +193,37 @@ public sealed class TextField : Border
         input.BorderThickness = new Thickness(0);
         input.Background = Brushes.Transparent;
         input.Padding = new Thickness(8, 5, 8, 6);
-        input.FontSize = 14;
+        input.FontSize = mono ? 13 : 14;
         input.VerticalContentAlignment = VerticalAlignment.Center;
         input.SetResourceReference(Control.ForegroundProperty, ThemeKeys.TextPrimary);
-        input.SetResourceReference(Control.FontFamilyProperty, ThemeKeys.FontText);
+        input.SetResourceReference(Control.FontFamilyProperty, mono ? ThemeKeys.FontMono : ThemeKeys.FontText);
         if (input is TextBox box) box.SetResourceReference(TextBoxBase.CaretBrushProperty, ThemeKeys.TextPrimary);
         if (input is PasswordBox pass) pass.SetResourceReference(PasswordBox.CaretBrushProperty, ThemeKeys.TextPrimary);
         input.FocusVisualStyle = null;
         AutomationProperties.SetName(input, name);
-        Child = new Grid { Children = { input, _underline } };
+        var host = new Grid();
+        if (placeholder is { Length: > 0 } hint && Box is not null)
+        {
+            var watermark = new TextBlock
+            {
+                Text = hint,
+                FontSize = mono ? 13 : 14,
+                Padding = new Thickness(10, 5, 8, 6),
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                IsHitTestVisible = false,
+            };
+            watermark.SetResourceReference(TextBlock.ForegroundProperty, ThemeKeys.TextTertiary);
+            watermark.SetResourceReference(TextBlock.FontFamilyProperty, mono ? ThemeKeys.FontMono : ThemeKeys.FontText);
+            AutomationProperties.SetHelpText(input, hint);
+            void SyncWatermark() => watermark.Visibility = Box.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            Box.TextChanged += (_, _) => SyncWatermark();
+            SyncWatermark();
+            host.Children.Add(watermark);
+        }
+        host.Children.Add(input);
+        host.Children.Add(_underline);
+        Child = host;
         IsKeyboardFocusWithinChanged += (_, _) => Paint();
         Paint();
     }

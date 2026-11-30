@@ -231,14 +231,17 @@ QtObject {
         RowLayout {
             property var field: ({})
             property var controller
-            Controls.Label { text: field.label || ""; Layout.fillWidth: field.key !== "licenseKey"; wrapMode: Text.Wrap }
+            Controls.Label { text: field.label || ""; Layout.fillWidth: field.key !== "licenseKey" && field.key !== "ignoredCode"; wrapMode: Text.Wrap }
             Controls.TextField {
-                Layout.fillWidth: field.key === "licenseKey"
+                Layout.fillWidth: field.key === "licenseKey" || field.key === "ignoredCode"
                 Layout.preferredWidth: Math.min(220, parent.width * 0.58)
+                placeholderText: field.note || ""
+                font.family: field.key === "ignoredCode" ? "monospace" : kit.fontFamily
                 text: controller && controller.drafts[field.key] !== undefined ? controller.drafts[field.key] : field.value || ""
                 echoMode: field.kind === "secret" ? TextInput.Password : TextInput.Normal
                 maximumLength: field.key === "accessCode" ? 8 : 256
                 onTextEdited: controller.setDraft(field.key, text)
+                onAccepted: if (field.key === "ignoredCode" && text.trim()) { controller.setDraft(field.key, text); controller.activate({kind:"button", key:"add-ignored-code"}) }
             }
         }
     }

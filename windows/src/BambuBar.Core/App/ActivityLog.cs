@@ -16,7 +16,12 @@ public sealed partial class ActivityLog
 
     public enum Outcome { Applied, Sent, Failed }
 
-    public sealed record Entry(Guid Id, DateTimeOffset Timestamp, Category Category, string PrinterName, string Summary, Outcome? Outcome);
+    /// <summary>
+    /// One recorded event. <see cref="PrinterSerial"/> and <see cref="IssueId"/> are in-memory only and must never be
+    /// written to <see cref="ExportJson"/>.
+    /// </summary>
+    public sealed record Entry(Guid Id, DateTimeOffset Timestamp, Category Category, string PrinterName, string Summary,
+        Outcome? Outcome, string? PrinterSerial = null, string? IssueId = null);
 
     /// <summary>What one printer reports it has, for the page's first card and the export.</summary>
     public sealed record CapabilitySummary
@@ -94,9 +99,10 @@ public sealed partial class ActivityLog
         Record(Category.Connection, printerName, summary, null, timestamp);
     }
 
-    public void Record(Category category, string printerName, string summary, Outcome? outcome = null, DateTimeOffset? timestamp = null)
+    public void Record(Category category, string printerName, string summary, Outcome? outcome = null,
+        DateTimeOffset? timestamp = null, string? printerSerial = null, string? issueId = null)
     {
-        _buffer.Add(new Entry(Guid.NewGuid(), timestamp ?? DateTimeOffset.Now, category, printerName, summary, outcome));
+        _buffer.Add(new Entry(Guid.NewGuid(), timestamp ?? DateTimeOffset.Now, category, printerName, summary, outcome, printerSerial, issueId));
         if (_buffer.Count > Capacity) _buffer.RemoveRange(0, _buffer.Count - Capacity);
         Version++;
         Changed?.Invoke();

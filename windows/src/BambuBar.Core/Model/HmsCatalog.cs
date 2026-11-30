@@ -60,6 +60,58 @@ public sealed class HmsCatalog
         return upper.StartsWith("HMS_", StringComparison.Ordinal) ? HmsText(hex, model) : ErrorText(hex, model);
     }
 
+    /// <summary>
+    /// Normalizes a user-supplied or printer-reported HMS code into canonical <c>HMS_XXXX_XXXX_XXXX_XXXX</c> form
+    /// (four groups of four uppercase ASCII hex digits). Accepts an optional <c>HMS</c> prefix and <c>_</c>, <c>-</c>,
+    /// or space separators with leading/trailing whitespace. Returns <c>null</c> for anything else.
+    /// </summary>
+    public static string? NormalizeCode(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var span = raw.AsSpan().Trim();
+        int bodyStart;
+        if (span.Length == 23)
+        {
+            if ((span[0] is not ('H' or 'h')) || (span[1] is not ('M' or 'm')) || (span[2] is not ('S' or 's')) || !IsCodeSeparator(span[3]))
+                return null;
+            bodyStart = 4;
+        }
+        else if (span.Length == 19)
+        {
+            bodyStart = 0;
+        }
+        else
+        {
+            return null;
+        }
+
+        Span<char> output = stackalloc char[23];
+        output[0] = 'H';
+        output[1] = 'M';
+        output[2] = 'S';
+        output[3] = '_';
+        var dst = 4;
+        for (var group = 0; group < 4; group++)
+        {
+            var groupStart = bodyStart + group * 5;
+            if (group > 0)
+            {
+                if (!IsCodeSeparator(span[groupStart - 1])) return null;
+                output[dst++] = '_';
+            }
+            for (var offset = 0; offset < 4; offset++)
+            {
+                var ch = span[groupStart + offset];
+                if (ch is >= '0' and <= '9' or >= 'A' and <= 'F') output[dst++] = ch;
+                else if (ch is >= 'a' and <= 'f') output[dst++] = (char)(ch - 32);
+                else return null;
+            }
+        }
+        return new string(output);
+    }
+
+    private static bool IsCodeSeparator(char c) => c is '_' or '-' or ' ';
+
     private string? Text(string key, string? model, bool hms)
     {
         key = key.ToUpperInvariant();

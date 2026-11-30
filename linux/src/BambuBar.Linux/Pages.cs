@@ -139,7 +139,7 @@ internal sealed partial class Shell
         }
         _pageHost.Append(grid);
     }
-    private const string IgnoredCodesHint = "To stop showing a code for this printer, click **Ignore** next to the issue on the Printer page.";
+    private const string IgnoredCodesHint = "To stop showing a code for this printer, click **Ignore** on an issue or in Activity, or enter a code below.";
     private static string PrinterCameraNote(PrinterSession session) =>
         BambuBar.Core.Camera.CameraTransports.ForModel(session.Config.ModelName) == BambuBar.Core.Camera.CameraTransport.Rtsps
             ? "Shows the printer's live view. It needs **LAN Only Liveview** turned on on the printer (Settings → Network on its screen)."
@@ -178,6 +178,55 @@ internal sealed partial class Shell
             line.Append(Button("view-visible-symbolic", Loc.T("Show Again"), () => { _store.Unignore(id, session.Id); Rebuild(); }, true));
             details.Append(line);
         }
+        var addCodeRow = Row(8);
+        var codeEntry = Gtk.Entry.New();
+        codeEntry.SetPlaceholderText("HMS_0500_0500_0001_0031");
+        codeEntry.SetTooltipText(Loc.T("HMS code"));
+        codeEntry.AddCssClass("monospace");
+        codeEntry.SetWidthChars(24);
+        var codeFeedback = Label("", "caption");
+        codeFeedback.SetWrap(true);
+        codeFeedback.SetVisible(false);
+        void SubmitCode()
+        {
+            var raw = codeEntry.GetText().Trim();
+            if (raw.Length == 0) return;
+            var normalized = HmsCatalog.NormalizeCode(raw);
+            if (normalized is null)
+            {
+                codeFeedback.RemoveCssClass("muted");
+                codeFeedback.AddCssClass("error");
+                codeFeedback.SetText(Loc.T("Enter a code like HMS_0500_0500_0001_0031"));
+                codeFeedback.SetVisible(true);
+                return;
+            }
+            if (session.IsIgnored(normalized))
+            {
+                codeFeedback.RemoveCssClass("error");
+                codeFeedback.AddCssClass("muted");
+                codeFeedback.SetText(Loc.T("Already ignored"));
+                codeFeedback.SetVisible(true);
+                return;
+            }
+            if (_store.IgnoreCode(session.Id, normalized))
+            {
+                codeEntry.SetText("");
+                codeFeedback.SetVisible(false);
+                Rebuild();
+            }
+        }
+        var addCodeButton = Button("list-add-symbolic", Loc.T("Add"), SubmitCode, true);
+        addCodeButton.SetSensitive(false);
+        codeEntry.OnChanged += (_, _) =>
+        {
+            addCodeButton.SetSensitive(!string.IsNullOrWhiteSpace(codeEntry.GetText()));
+            codeFeedback.SetVisible(false);
+        };
+        codeEntry.OnActivate += (_, _) => SubmitCode();
+        addCodeRow.Append(codeEntry);
+        addCodeRow.Append(addCodeButton);
+        details.Append(addCodeRow);
+        details.Append(codeFeedback);
         details.Append(Gtk.Separator.New(Gtk.Orientation.Horizontal));
         var forget = Row(); var follows = Note("Bambu Bar follows the printer if its IP address changes."); follows.SetHexpand(true); forget.Append(follows);
         var forgetButton = Button("edit-delete-symbolic", Loc.T("Forget Printer…"), () => Confirm(Loc.T("Remove"), session.Config.Name, Loc.T("Remove"), () => _store.Forget(session.Id)), true);

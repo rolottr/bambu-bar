@@ -18,6 +18,7 @@ Control {
     readonly property var formSections: sections.filter(section => !isMachineGroup(section) && !(page === "Printer" && section.layout === "history"))
     property var desktop: ({})
     property var drafts: ({})
+    property bool ignoredCodeEdited: false
     property string subtitle: ""
     property bool supporter: false
     property string error: ""
@@ -39,8 +40,12 @@ Control {
     signal hideRequested()
     signal appearanceRequested(int mode, var palette)
     function t(key) { return (desktop.labels || {})[key] || key }
-    function setDraft(key, value) { drafts = Object.assign({}, drafts, {[key]:value}) }
+    function setDraft(key, value) {
+        if (key === "ignoredCode") ignoredCodeEdited = true
+        drafts = Object.assign({}, drafts, {[key]:value})
+    }
     function send(action, value) {
+        if (action === "add-ignored-code") ignoredCodeEdited = false
         const fields = Object.assign({}, drafts)
         if (action !== "save-address") delete fields.replacementCode
         request({action: action, value: value === undefined ? "" : value, fields: fields})
@@ -87,6 +92,13 @@ Control {
             return
         }
         if (message.type === "prefill") { drafts = Object.assign({}, drafts, message.fields); return }
+        if (message.type === "ignored-code-added") {
+            const next = Object.assign({}, drafts)
+            delete next.ignoredCode
+            drafts = next
+            ignoredCodeEdited = false
+            return
+        }
         if (message.type === "connection-saved" && message.serial === desktop.printer?.id) { endAddressEdit(); return }
         if (message.type === "error") { error = message.message; return }
         if (message.type === "notice") { notice = message.message || ""; noticeTimer.restart(); return }
@@ -102,8 +114,8 @@ Control {
         appearanceRequested(message.appearance === undefined ? 2 : message.appearance, message.palette)
         subtitle = message.subtitle || ""
         supporter = !!message.supporter
-        if (page !== message.page) { page = message.page; scroll.contentItem.contentY = 0; drafts = {} }
-        if (desktop.printer?.id !== message.desktop?.printer?.id) drafts = {}
+        if (page !== message.page) { page = message.page; scroll.contentItem.contentY = 0; drafts = {}; ignoredCodeEdited = false }
+        if (desktop.printer?.id !== message.desktop?.printer?.id) { drafts = {}; ignoredCodeEdited = false }
         desktop = message.desktop || {}
         if (JSON.stringify(pages) !== JSON.stringify(message.pages)) pages = message.pages || []
         if (JSON.stringify(sections) !== JSON.stringify(message.sections)) sections = message.sections || []

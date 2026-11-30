@@ -458,6 +458,16 @@ final class PrinterStore {
         writeSnapshot(force: true)
     }
 
+    /// Normalizes and ignores an HMS code for the given printer, even when no active issue is present.
+    /// Returns true if the code was valid and newly added.
+    @discardableResult
+    func ignore(code: String, for serial: String) -> Bool {
+        guard let session = session(serial), session.ignore(code: code) else { return false }
+        saveConfigs()
+        writeSnapshot(force: true)
+        return true
+    }
+
     /// Shows an ignored code again (Printer page settings); it's back with the printer's next report.
     func unignore(_ id: String, for serial: String) {
         guard let session = session(serial) else { return }
@@ -761,11 +771,26 @@ final class PrinterStore {
         }
         let oldIDs = Set((old?.issues ?? []).map(\.id))
         let newIDs = Set(new.issues.map(\.id))
+        let printerName = sanitizeActivityText(session.config.name)
         for issue in new.issues where !oldIDs.contains(issue.id) {
-            activity.record(category: .issue, printerName: session.config.name, summary: "\(issue.id): \(issue.message)")
+            let ignorable = HMSCatalog.normalizeCode(issue.id)
+            activity.record(
+                category: .issue,
+                printerName: printerName,
+                summary: sanitizeActivityText("\(issue.id): \(issue.message)"),
+                printerSerial: ignorable != nil ? session.id : nil,
+                issueId: ignorable
+            )
         }
         for issue in (old?.issues ?? []) where !newIDs.contains(issue.id) {
-            activity.record(category: .issue, printerName: session.config.name, summary: String(localized: "Cleared \(issue.id)"))
+            let ignorable = HMSCatalog.normalizeCode(issue.id)
+            activity.record(
+                category: .issue,
+                printerName: printerName,
+                summary: String(localized: "Cleared \(issue.id)"),
+                printerSerial: ignorable != nil ? session.id : nil,
+                issueId: ignorable
+            )
         }
     }
 

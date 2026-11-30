@@ -136,6 +136,85 @@ public sealed class StoreTests : IDisposable
         Assert.Empty(On(() => session.Status!.Issues));
     }
 
+    [Theory]
+    [InlineData("HMS_0500_0500_0001_0031", "HMS_0500_0500_0001_0031")]
+    [InlineData("hms_0500_0500_0001_0031", "HMS_0500_0500_0001_0031")]
+    [InlineData("0500_0500_0001_0031", "HMS_0500_0500_0001_0031")]
+    [InlineData("0500-0500-0001-0031", "HMS_0500_0500_0001_0031")]
+    [InlineData("HMS-0500-0500-0001-0031", "HMS_0500_0500_0001_0031")]
+    [InlineData("0500 0500 0001 0031", "HMS_0500_0500_0001_0031")]
+    [InlineData("HMS 0500 0500 0001 0031", "HMS_0500_0500_0001_0031")]
+    [InlineData("  hms_0500_05ab_cdef_0031 \r\n", "HMS_0500_05AB_CDEF_0031")]
+    public void HmsCodeNormalizationAcceptsValidFormats(string input, string expected) =>
+        Assert.Equal(expected, HmsCatalog.NormalizeCode(input));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("0700_8006")]
+    [InlineData("HMS_0700_8006")]
+    [InlineData("0500050000010031")]
+    [InlineData("HMS0500_0500_0001_0031")]
+    [InlineData("HMS_0500_0500_0001")]
+    [InlineData("HMS_0500_0500_0001_003")]
+    [InlineData("HMS_0500_0500_0001_00310")]
+    [InlineData("HMS_0500_0500_0001_0031_0000")]
+    [InlineData("HMS_0500__0500_0001_0031")]
+    [InlineData("HMS_0500_050G_0001_0031")]
+    [InlineData("HMS_0500_0500_0001_0031; drop table")]
+    [InlineData("HMS_0500_0500_0001_0031\nfoo")]
+    [InlineData("0500_0500_0001_٠٥٠٠")]
+    public void HmsCodeNormalizationRejectsInvalidFormats(string? input) =>
+        Assert.Null(HmsCatalog.NormalizeCode(input));
+
+    [Fact]
+    public void IgnoreCodeWorksWithoutActiveIssueSuppressesFutureStripsActiveDeduplicatesAndUnignores()
+    {
+        const string serial = "22E00A000000001";
+        const string code = "HMS_0500_0500_0001_0031";
+        var store = Store();
+        On(() => store.Connect(Printer(serial, "Workshop"), "12345678"));
+        var session = On(() => store.Session(serial)!);
+
+        // Invalid code and unknown serial are rejected without persisting.
+        Assert.False(On(() => store.IgnoreCode(serial, "not-a-code")));
+        Assert.False(On(() => store.IgnoreCode("UNKNOWN", code)));
+        Assert.Null(On(() => session.Config.IgnoredIssues));
+
+        // Transient alarm raises and clears before the user can click Ignore on the banner.
+        var alarm = new PrinterIssue { Id = code, Severity = IssueSeverity.Serious, Message = "Transient alarm" };
+        var withAlarm = Printing(30);
+        withAlarm.Issues = [alarm];
+        On(() => session.ShowStatus(withAlarm));
+        On(() => session.ShowStatus(Printing(31)));
+        Assert.Empty(On(() => session.Status!.Issues));
+
+        // Ignoring by string works even with no active issue, normalizes input, persists, and deduplicates.
+        Assert.True(On(() => store.IgnoreCode(serial, " 0500-0500-0001-0031 ")));
+        Assert.Equal([code], On(() => session.Config.IgnoredIssues));
+        Assert.False(On(() => store.IgnoreCode(serial, "hms_0500_0500_0001_0031")));
+        Assert.Equal([code], On(() => session.Config.IgnoredIssues));
+
+        var saved = new AppSettings(Path.Combine(_folder, "settings.json")).Get<List<PrinterConfig>>("printers")!;
+        Assert.Equal([code], Assert.Single(saved).IgnoredIssues);
+
+        // Future occurrences of the ignored code are suppressed automatically.
+        On(() => session.ShowStatus(withAlarm));
+        Assert.Empty(On(() => session.Status!.Issues));
+
+        // Unignoring immediately restores the active issue from the last report.
+        On(() => store.Unignore(code, serial));
+        Assert.Null(On(() => session.Config.IgnoredIssues));
+        Assert.Equal(code, Assert.Single(On(() => session.Status!.Issues)).Id);
+
+        // Ignoring while active immediately strips it from Status.Issues and writes a widget snapshot.
+        _recorder.Writes.Clear();
+        Assert.True(On(() => store.IgnoreCode(serial, code)));
+        Assert.Empty(On(() => session.Status!.Issues));
+        Assert.Contains(_recorder.Writes, w => w.Reload);
+    }
+
     [Fact]
     public void TheTrayFollowsTheBusiestPrinter()
     {

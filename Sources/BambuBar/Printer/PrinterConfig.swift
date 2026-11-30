@@ -11,8 +11,37 @@ struct PrinterConfig: Codable, Equatable {
     /// versions), it's hidden; the switch in Settings has to be on too.
     var cameraEnabled: Bool? = nil
     /// Issue codes never to show for this printer (`HMS_0300_0100_0001_0007`, `0700_8006`), added with Ignore next
-    /// to an issue and removed on the Printer page settings. Nil for printers saved by earlier versions.
+    /// to an issue, in Activity, or manually on the Printer page settings. Nil for printers saved by earlier versions.
     var ignoredIssues: [String]? = nil
+
+    func isIssueIgnored(_ id: String) -> Bool {
+        let key = HMSCatalog.normalizeCode(id) ?? id
+        return ignoredIssues?.contains(key) == true
+    }
+
+    /// Normalizes and adds an HMS code to `ignoredIssues` without duplicates. Returns the canonical code if added.
+    @discardableResult
+    mutating func ignoreCode(_ raw: String) -> String? {
+        guard let normalized = HMSCatalog.normalizeCode(raw), !isIssueIgnored(normalized) else { return nil }
+        ignoredIssues = (ignoredIssues ?? []) + [normalized]
+        return normalized
+    }
+
+    /// Removes an ignored code. Returns true if it was present.
+    @discardableResult
+    mutating func unignoreIssue(_ id: String) -> Bool {
+        let key = HMSCatalog.normalizeCode(id) ?? id
+        guard ignoredIssues?.contains(key) == true else { return false }
+        ignoredIssues?.removeAll { $0 == key }
+        if ignoredIssues?.isEmpty == true { ignoredIssues = nil }
+        return true
+    }
+
+    /// Drops any ignored issues from a status report.
+    func filterIgnoredIssues(in status: inout PrinterStatus) {
+        guard ignoredIssues != nil else { return }
+        status.issues.removeAll { isIssueIgnored($0.id) }
+    }
 
     var modelName: String { PrinterModel.name(for: modelCode, serial: serial) }
     var model: PrinterModel? { PrinterModel.find(code: modelCode, serial: serial) }

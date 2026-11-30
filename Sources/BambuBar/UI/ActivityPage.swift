@@ -235,6 +235,12 @@ private struct ActivityEventsCard: View {
     private func eventRow(_ entry: ActivityLog.Entry, showPrinterName: Bool) -> some View {
         let safePrinter = ActivityLog.redact(entry.printerName)
         let safeSummary = ActivityLog.redact(entry.summary)
+        let ignorable: (serial: String, code: String, isIgnored: Bool)? = {
+            guard let serial = entry.printerSerial,
+                  let code = entry.issueId.flatMap(HMSCatalog.normalizeCode),
+                  let session = store.session(serial) else { return nil }
+            return (serial, code, session.isIgnored(code))
+        }()
         return HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: entry.category.symbol)
                 .font(.system(size: 11, weight: .semibold))
@@ -253,6 +259,25 @@ private struct ActivityEventsCard: View {
                 }
             }
             Spacer(minLength: 8)
+            if let ignorable {
+                if ignorable.isIgnored {
+                    Text("Ignored", comment: "Activity page: this issue code is already ignored for this printer")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.primary.opacity(0.07)))
+                        .fixedSize()
+                } else {
+                    Button(String(localized: "Ignore", comment: "Never show this issue's code for this printer")) {
+                        store.ignore(code: ignorable.code, for: ignorable.serial)
+                    }
+                    .buttonStyle(.link)
+                    .font(.system(size: 11, weight: .semibold))
+                    .fixedSize()
+                    .help("Never show this code for this printer. You can show it again at the bottom of the Printer page.")
+                }
+            }
             if let outcome = entry.outcome {
                 outcomeBadge(outcome)
             }
@@ -263,7 +288,7 @@ private struct ActivityEventsCard: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 7)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: ignorable?.isIgnored == false ? .contain : .combine)
     }
 
     private func categoryTint(_ category: ActivityLog.Category) -> Color {

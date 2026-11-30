@@ -44,7 +44,8 @@ Item {
                 readonly property bool editedName: modelData.key === "name" && sectionDelegate.controller.drafts.name !== undefined && sectionDelegate.controller.drafts.name !== modelData.value
                 Layout.fillWidth: true
                 readonly property bool editingConnection: !!sectionDelegate.controller.drafts.editingConnection
-                visible: !["rename", "activate-license"].includes(modelData.key)
+                visible: !["rename", "activate-license", "add-ignored-code"].includes(modelData.key)
+                         && !(modelData.key === "ignoredCodeError" && sectionDelegate.controller.ignoredCodeEdited)
                          && (modelData.key !== "printerAddress" || !editingConnection)
                          && (!["existingHost", "replacementCode", "save-address"].includes(modelData.key) || editingConnection)
                 Rectangle { visible: (modelData.key === "menuBarStyle" && index > 0) || ["ignoredCodes","forget"].includes(modelData.key); Layout.fillWidth: true; implicitHeight: 1; color: sectionDelegate.kit.border }
@@ -72,8 +73,10 @@ Item {
                     Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: String(modelData.value || ""); color: modelData.kind === "license-error" ? sectionDelegate.kit.negative : sectionDelegate.kit.foreground; textFormat: Text.PlainText }
                 }
                 Label {
-                    visible: modelData.kind === "paragraph"
-                    Layout.fillWidth: true; text: String(modelData.value || "").replace(/\*\*/g, ""); wrapMode: Text.Wrap; color: sectionDelegate.kit.muted; textFormat: Text.PlainText
+                    visible: modelData.kind === "paragraph" || modelData.kind === "field-error"
+                    Layout.fillWidth: true; text: String(modelData.value || "").replace(/\*\*/g, ""); wrapMode: Text.Wrap
+                    color: modelData.kind === "field-error" ? sectionDelegate.kit.negative : sectionDelegate.kit.muted
+                    textFormat: Text.PlainText
                 }
                 RowLayout {
                     Layout.fillWidth: true
@@ -93,7 +96,7 @@ Item {
                 }
                 RowLayout {
                     Layout.fillWidth: true
-                    visible: !["text","paragraph","step","placed","license-heading","license-links","license-error","license-busy"].includes(modelData.kind)
+                    visible: !["text","paragraph","field-error","step","placed","license-heading","license-links","license-error","license-busy"].includes(modelData.kind)
                     Label { visible: modelData.key === "copy-version"; Layout.fillWidth: true; text: sectionDelegate.controller.t("For bug reports"); color: sectionDelegate.kit.muted }
                     Label {
                         visible: modelData.key === "forget"; Layout.fillWidth: true
@@ -113,8 +116,11 @@ Item {
                     }
                     Field {
                         readonly property var nextField: sectionDelegate.modelData.fields[index + 1]
-                        visible: (editedName || modelData.key === "licenseKey") && !!nextField
-                        enabled: nextField?.enabled !== false && (!editedName || !!sectionDelegate.controller.drafts.name.trim()) && (modelData.key !== "licenseKey" || !!sectionDelegate.controller.drafts.licenseKey?.trim())
+                        visible: (editedName || modelData.key === "licenseKey" || modelData.key === "ignoredCode") && !!nextField
+                        enabled: nextField?.enabled !== false
+                                 && (!editedName || !!sectionDelegate.controller.drafts.name.trim())
+                                 && (modelData.key !== "licenseKey" || !!sectionDelegate.controller.drafts.licenseKey?.trim())
+                                 && (modelData.key !== "ignoredCode" || !!sectionDelegate.controller.drafts.ignoredCode?.trim())
                         active: visible
                         field: nextField || {}; kit: sectionDelegate.kit; controller: sectionDelegate.controller
                     }

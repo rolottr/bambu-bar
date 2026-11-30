@@ -158,6 +158,67 @@ class NativeLayout(unittest.TestCase):
         QTest.qWait(30)
         self.assertIn("No activity recorded yet.", {item.property("text") for item in visual_items(self.content) if item.isVisible()})
 
+    def test_activity_ignore_and_manual_ignored_code_input(self):
+        hint = "Never show this code for this printer. You can show it again at the bottom of the Printer page."
+        activity = dict(
+            filter="", canClear=True, more=False,
+            filters=[dict(value="", label="All"), dict(value="issue", label="Issues")],
+            capabilities=[],
+            events=[
+                dict(id="ev1", category="issue", icon="dialog-warning", printer="",
+                     summary="HMS_0500_0500_0001_0031: Transient warning", outcome="", outcomeLabel="",
+                     time="10:41:02", canIgnore=True, isIgnored=False),
+                dict(id="ev2", category="issue", icon="dialog-warning", printer="",
+                     summary="Cleared HMS_0700_2300_0002_0001", outcome="", outcomeLabel="",
+                     time="10:41:00", canIgnore=False, isIgnored=True),
+            ],
+            labels=dict(capabilities="Reported Capabilities", noPrinter="No printer configured", events="Events",
+                        empty="No activity recorded yet.", more="Show more", clear="Clear", export="Export…",
+                        ignore="Ignore", ignored="Ignored", ignoreTooltip=hint),
+        )
+        self.content.accept(json.dumps(dict(type="state", page="Activity", pages=[dict(id="Activity", title="Activity")],
+                                            sections=[], desktop={}, activity=activity)))
+        QTest.qWait(60)
+        visible = [item for item in visual_items(self.content) if item.isVisible()]
+        texts = {item.property("text") for item in visible}
+        self.assertIn("Ignore", texts)
+        self.assertIn("Ignored", texts)
+        ignore_link = next(i for i in visible if i.property("text") == "Ignore"
+                           and i.metaObject().indexOfSignal(b"clicked(QVariant)") >= 0)
+        self.assertEqual(ignore_link.property("field").toVariant().get("tooltip"), hint)
+        requests = []
+        self.content.request.connect(lambda message: requests.append(message.toVariant()))
+        ignore_link.clicked.emit(None)
+        self.assertEqual(requests[-1]["action"], "activity-ignore:ev1")
+
+        # Printer settings manual HMS code input: typing enables Add, clicking sends fields, ack clears input.
+        self.window.showMinimized()
+        sections = [dict(title="Settings", fields=[
+            dict(key="name", label="Name", kind="input", value="Workshop"),
+            dict(key="ignoredCodes", label="Ignored codes", kind="text", value="None"),
+            dict(key="ignoredCode", label="HMS code", kind="input", value="", note="HMS_0500_0500_0001_0031"),
+            dict(key="add-ignored-code", label="Add", kind="button"),
+            dict(key="ignoredCodeError", label="", kind="field-error", value="Enter a code like HMS_0500_0500_0001_0031"),
+        ])]
+        self.content.accept(json.dumps(dict(type="state", page="Printer", pages=[], sections=sections,
+                                            desktop=dict(printer=dict(id="22E00A000000001", name="Workshop")))))
+        QTest.qWait(50)
+        visible = [item for item in visual_items(self.content) if item.isVisible()]
+        self.assertIn("Enter a code like HMS_0500_0500_0001_0031", {i.property("text") for i in visible})
+        code_input = next(i for i in visible if i.property("placeholderText") == "HMS_0500_0500_0001_0031")
+        code_input.setProperty("text", "0500-0500-0001-0031")
+        code_input.textEdited.emit()
+        QTest.qWait(30)
+        add_btn = next(i for i in visual_items(self.content) if i.isVisible() and i.property("text") == "Add"
+                       and i.metaObject().indexOfSignal(b"clicked()") >= 0)
+        self.assertTrue(add_btn.property("enabled"))
+        add_btn.clicked.emit()
+        self.assertEqual(requests[-1]["action"], "add-ignored-code")
+        self.assertEqual(requests[-1]["fields"].get("ignoredCode"), "0500-0500-0001-0031")
+        self.content.accept(json.dumps(dict(type="ignored-code-added")))
+        QTest.qWait(30)
+        self.assertEqual(code_input.property("text"), "")
+
     def test_add_widget_sends_the_selected_corner(self):
         corners = ["top-left", "top-right", "bottom-left", "bottom-right"]
         fields = [dict(kind="choice", key="widgetCorner", label="Corner", value="top-right",

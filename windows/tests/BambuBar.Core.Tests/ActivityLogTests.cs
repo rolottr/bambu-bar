@@ -154,4 +154,66 @@ public sealed class ActivityLogTests : IDisposable
         Assert.DoesNotContain("22E00A000000001", json);
         Assert.DoesNotContain("12345678", json);
     }
+
+    [Fact]
+    public void HmsRaisedAndClearedEntriesKeepSerialInMemoryOnlyAndNeverLeakIntoExportJson()
+    {
+        const string serial = "22E00A123456789";
+        const string hmsCode = "HMS_0500_0500_0001_0031";
+        var store = _context.Invoke(() => _store = new PrinterStore(new PrinterStore.Services
+        {
+            Settings = new AppSettings(Path.Combine(_folder, "settings.json")),
+            History = new HistoryStore(Path.Combine(_folder, "history.json")),
+            Secrets = new MemorySecretStore(),
+            DiscoveryPorts = [],
+        }));
+        _context.Send(_ => store.Connect(new PrinterConfig { Host = "192.168.1.42:8883", Serial = serial, Name = "Workshop", ModelCode = "N7" }, "98765432"), null);
+        var session = _context.Invoke(() => store.Session(serial)!);
+        _context.Send(_ =>
+        {
+            session.ShowStatus(new PrinterStatus
+            {
+                State = JobState.Printing, JobName = "Benchy", Progress = 20, Nozzle = new(220, 220),
+                Issues =
+                [
+                    new PrinterIssue { Id = hmsCode, Severity = IssueSeverity.Serious, Message = "Transient alert from 192.168.1.42" },
+                    new PrinterIssue { Id = "0700_8006", Severity = IssueSeverity.Serious, Message = "Non-HMS print error" },
+                ],
+            });
+            session.ShowStatus(new PrinterStatus
+            {
+                State = JobState.Printing, JobName = "Benchy", Progress = 21, Nozzle = new(220, 220),
+                Issues = [],
+            });
+        }, null);
+
+        var issueEntries = _context.Invoke(() => store.Activity.Entries.Where(e => e.Category == ActivityLog.Category.Issue).ToList());
+        Assert.Equal(4, issueEntries.Count);
+
+        var hmsEntries = issueEntries.Where(e => e.IssueId == hmsCode).ToList();
+        Assert.Equal(2, hmsEntries.Count);
+        Assert.All(hmsEntries, e => Assert.Equal(serial, e.PrinterSerial));
+
+        var nonHmsEntries = issueEntries.Where(e => e.Summary.Contains("0700_8006")).ToList();
+        Assert.Equal(2, nonHmsEntries.Count);
+        Assert.All(nonHmsEntries, e =>
+        {
+            Assert.Null(e.PrinterSerial);
+            Assert.Null(e.IssueId);
+        });
+
+        var json = Encoding.UTF8.GetString(_context.Invoke(() => store.ExportActivityJson("3.1.0")));
+        Assert.DoesNotContain(serial, json);
+        Assert.DoesNotContain("192.168.1.42", json);
+        Assert.DoesNotContain("98765432", json);
+        Assert.DoesNotContain("printerSerial", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("issueId", json, StringComparison.OrdinalIgnoreCase);
+
+        using var doc = JsonDocument.Parse(json);
+        foreach (var ev in doc.RootElement.GetProperty("events").EnumerateArray())
+        {
+            var names = ev.EnumerateObject().Select(p => p.Name).ToHashSet();
+            Assert.Subset(new HashSet<string> { "category", "id", "outcome", "printerName", "summary", "timestamp" }, names);
+        }
+    }
 }

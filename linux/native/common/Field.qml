@@ -13,7 +13,7 @@ Loader {
         "manage-purchase":"user-identity", "report-issue":"tools-report-bug", "copy-version":"edit-copy",
         "deactivate-license":"list-remove", "activate-license":"object-unlocked", "navigate:About":"bookmarks", support:"love",
         "support-menu":"love", "support-window":"love", "support-panel":"love",
-        "activity-clear":"edit-clear-history", "export-activity":"document-save"
+        "activity-clear":"edit-clear-history", "export-activity":"document-save", "add-ignored-code":"list-add"
     })
     readonly property var pageIcons: ({
         "All Printers":"view-app-grid", Printer:"printer", Filament:"media-optical", "Menu Bar":"application-menu",

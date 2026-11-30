@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using BambuBar.Core;
 using BambuBar.Core.App;
+using BambuBar.Core.Model;
 
 namespace BambuBar.Linux;
 
@@ -118,7 +119,8 @@ internal sealed partial class Shell
         }
         void RenderEvents()
         {
-            var key = $"{log.Version}|{_activityFilter}|{_activityLimit}|{_store.HasMultiplePrinters}|{Loc.Language}";
+            var ignoredKey = string.Join(';', _store.Sessions.Select(s => $"{s.Id}:{string.Join(',', s.Config.IgnoredIssues ?? [])}"));
+            var key = $"{log.Version}|{_activityFilter}|{_activityLimit}|{_store.HasMultiplePrinters}|{Loc.Language}|{ignoredKey}";
             clear.SetSensitive(log.Count > 0);
             if (key == renderedKey) return;
             renderedKey = key;
@@ -173,7 +175,7 @@ internal sealed partial class Shell
         return section;
     }
 
-    private static Gtk.Box EventRow(ActivityLog.Entry entry, bool showPrinter)
+    private Gtk.Box EventRow(ActivityLog.Entry entry, bool showPrinter)
     {
         var row = Row(10); row.AddCssClass("activity-row");
         var icon = Gtk.Image.NewFromIconName(ActivityIcon(entry.Category) + "-symbolic"); icon.SetPixelSize(14);
@@ -182,6 +184,29 @@ internal sealed partial class Shell
         if (showPrinter) { var printer = Label(ActivityLog.Redact(entry.PrinterName), "heading", "muted"); printer.SetValign(Gtk.Align.Start); text.Append(printer); }
         var summary = Label(ActivityLog.Redact(entry.Summary)); summary.SetWrap(true); summary.SetLines(2); summary.SetEllipsize(Pango.EllipsizeMode.End);
         summary.SetHexpand(true); text.Append(summary); row.Append(text);
+        var session = entry.PrinterSerial is { } serial ? _store.Session(serial) : null;
+        var code = session is not null ? HmsCatalog.NormalizeCode(entry.IssueId) : null;
+        if (code is not null)
+        {
+            if (session!.IsIgnored(code))
+            {
+                var ignored = Label(Loc.T("Ignored"), "badge", "activity-ignored");
+                ignored.SetValign(Gtk.Align.Center);
+                row.Append(ignored);
+            }
+            else
+            {
+                var ignore = Gtk.Button.NewWithLabel(Loc.T("Ignore"));
+                ignore.AddCssClass("flat");
+                ignore.AddCssClass("activity-ignore");
+                ignore.SetValign(Gtk.Align.Center);
+                ignore.SetTooltipText(Loc.T("Never show this code for this printer. You can show it again at the bottom of the Printer page."));
+                var targetSerial = session.Id;
+                var targetCode = code;
+                ignore.OnClicked += (_, _) => _store.IgnoreCode(targetSerial, targetCode);
+                row.Append(ignore);
+            }
+        }
         if (entry.Outcome is { } outcome)
         {
             var badge = Label(ActivityLog.Title(outcome), "badge", "activity-outcome-" + ActivityLog.Key(outcome));
@@ -221,17 +246,25 @@ internal sealed partial class Shell
                 online = c.IsOnline, status = Loc.T(c.IsOnline ? "Online" : "Offline"),
                 items = CapabilityItems(c).Select(i => new { label = i.Label, on = i.On, detail = i.Detail }),
             }),
-            events = entries.Take(_activityLimit).Select(e => new
+            events = entries.Take(_activityLimit).Select(e =>
             {
-                id = e.Id.ToString("N"), category = ActivityLog.Key(e.Category), icon = ActivityIcon(e.Category),
-                printer = showPrinter ? ActivityLog.Redact(e.PrinterName) : "", summary = ActivityLog.Redact(e.Summary),
-                outcome = e.Outcome is { } o ? ActivityLog.Key(o) : "", outcomeLabel = e.Outcome is { } t ? ActivityLog.Title(t) : "",
-                time = ActivityTime(e),
+                var session = e.PrinterSerial is { } serial ? _store.Session(serial) : null;
+                var code = session is not null ? HmsCatalog.NormalizeCode(e.IssueId) : null;
+                var ignored = code is not null && session!.IsIgnored(code);
+                return new
+                {
+                    id = e.Id.ToString("N"), category = ActivityLog.Key(e.Category), icon = ActivityIcon(e.Category),
+                    printer = showPrinter ? ActivityLog.Redact(e.PrinterName) : "", summary = ActivityLog.Redact(e.Summary),
+                    outcome = e.Outcome is { } o ? ActivityLog.Key(o) : "", outcomeLabel = e.Outcome is { } t ? ActivityLog.Title(t) : "",
+                    time = ActivityTime(e), canIgnore = code is not null && !ignored, isIgnored = code is not null && ignored,
+                };
             }),
             labels = new
             {
                 capabilities = Loc.T("Reported Capabilities"), noPrinter = Loc.T("No printer configured"), events = Loc.T("Events"),
                 empty = Loc.T("No activity recorded yet."), more = Loc.T("Show more"), clear = Loc.T("Clear"), export = Loc.T("Export…"),
+                ignore = Loc.T("Ignore"), ignored = Loc.T("Ignored"),
+                ignoreTooltip = Loc.T("Never show this code for this printer. You can show it again at the bottom of the Printer page."),
             },
         };
     }
@@ -243,6 +276,13 @@ internal sealed partial class Shell
         {
             var key = action["activity-filter:".Length..];
             if (key.Length == 0 || ActivityLog.ParseCategory(key) is not null) { _activityFilter = ActivityLog.ParseCategory(key); _activityLimit = ActivityPageSize; }
+            return true;
+        }
+        if (action.StartsWith("activity-ignore:", StringComparison.Ordinal))
+        {
+            var id = action["activity-ignore:".Length..];
+            var entry = _store.Activity.Entries.FirstOrDefault(e => e.Id.ToString("N") == id);
+            if (entry?.PrinterSerial is { } serial && entry.IssueId is { } code) _store.IgnoreCode(serial, code);
             return true;
         }
         switch (action)

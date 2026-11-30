@@ -235,27 +235,36 @@ final class PrinterSession: Identifiable {
     /// Hides an issue's code on this printer for good, also after it clears and comes back; the Printer page settings lists
     /// the codes and can show them again.
     func ignore(_ issue: PrinterIssue) {
-        guard !isIgnored(issue.id) else { return }
-        config.ignoredIssues = (config.ignoredIssues ?? []) + [issue.id]
-        status?.issues.removeAll { $0.id == issue.id }
+        let key = HMSCatalog.normalizeCode(issue.id) ?? issue.id
+        guard !isIgnored(key) else { return }
+        config.ignoredIssues = (config.ignoredIssues ?? []) + [key]
+        status?.issues.removeAll { (HMSCatalog.normalizeCode($0.id) ?? $0.id) == key }
+    }
+
+    /// Normalizes and ignores an HMS code string (`HMS_XXXX_XXXX_XXXX_XXXX`), even when the issue is not currently active.
+    /// Returns true if the code was valid and newly added.
+    @discardableResult
+    func ignore(code: String) -> Bool {
+        guard let normalized = config.ignoreCode(code) else { return false }
+        status?.issues.removeAll { (HMSCatalog.normalizeCode($0.id) ?? $0.id) == normalized }
+        return true
     }
 
     /// Shows a code again, right away if the last report has it: the printer only resends its issues when they
     /// change, so an idle one may not report it again for a long time.
     func unignore(_ id: String) {
-        guard isIgnored(id) else { return }
-        config.ignoredIssues?.removeAll { $0 == id }
-        if config.ignoredIssues?.isEmpty == true { config.ignoredIssues = nil }
-        guard status != nil, let issue = lastReported?.issues.first(where: { $0.id == id }), dismissed[id] == nil else { return }
+        let key = HMSCatalog.normalizeCode(id) ?? id
+        guard config.unignoreIssue(key) else { return }
+        guard status != nil, let issue = lastReported?.issues.first(where: { (HMSCatalog.normalizeCode($0.id) ?? $0.id) == key }), dismissed[issue.id] == nil else { return }
         status?.issues.append(issue)
         status?.issues.sort { $0.severity < $1.severity }
     }
 
-    func isIgnored(_ id: String) -> Bool { config.ignoredIssues?.contains(id) == true }
+    func isIgnored(_ id: String) -> Bool { config.isIssueIgnored(id) }
 
     /// Drops ignored and dismissed issues from a report, and notes that the printer still has the dismissed ones.
     private func hideDismissed(_ status: inout PrinterStatus) {
-        if config.ignoredIssues != nil { status.issues.removeAll { isIgnored($0.id) } }
+        config.filterIgnoredIssues(in: &status)
         guard !dismissed.isEmpty else { return }
         let now = Date()
         for issue in status.issues where dismissed[issue.id] != nil { dismissed[issue.id] = now }

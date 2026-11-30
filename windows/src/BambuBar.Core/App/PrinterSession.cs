@@ -281,31 +281,52 @@ public sealed class PrinterSession : Observable, IDisposable
         }
     }
 
-    /// <summary>Whether this printer's issues never show this code (Ignore next to an issue).</summary>
-    public bool IsIgnored(string id) => Config.IgnoredIssues?.Contains(id) == true;
+    /// <summary>Whether this printer's issues never show this code (Ignore next to an issue, in Activity, or added manually).</summary>
+    public bool IsIgnored(string id)
+    {
+        var key = HmsCatalog.NormalizeCode(id) ?? id;
+        return Config.IgnoredIssues?.Contains(key) == true;
+    }
 
     /// <summary>Hides an issue's code on this printer for good, also after it clears and comes back; the Printer page settings
     /// lists the codes and can show them again. <see cref="PrinterStore.Ignore"/> saves it.</summary>
     internal void Ignore(PrinterIssue issue)
     {
-        if (IsIgnored(issue.Id)) return;
-        Config = Config with { IgnoredIssues = [.. Config.IgnoredIssues ?? [], issue.Id] };
-        if (Status is { } status)
-        {
-            var copy = status.Clone();
-            copy.Issues.RemoveAll(i => i.Id == issue.Id);
-            Status = copy;
-        }
+        var key = HmsCatalog.NormalizeCode(issue.Id) ?? issue.Id;
+        if (IsIgnored(key)) return;
+        Config = Config with { IgnoredIssues = [.. Config.IgnoredIssues ?? [], key] };
+        StripActiveIssue(key);
+    }
+
+    /// <summary>Normalizes and hides an HMS code string (<c>HMS_XXXX_XXXX_XXXX_XXXX</c>) on this printer, even when no
+    /// active issue is present. Returns true if the code was valid and newly added.</summary>
+    internal bool Ignore(string code)
+    {
+        var normalized = HmsCatalog.NormalizeCode(code);
+        if (normalized is null || IsIgnored(normalized)) return false;
+        Config = Config with { IgnoredIssues = [.. Config.IgnoredIssues ?? [], normalized] };
+        StripActiveIssue(normalized);
+        return true;
+    }
+
+    private void StripActiveIssue(string key)
+    {
+        if (Status is not { } status) return;
+        if (!status.Issues.Any(i => (HmsCatalog.NormalizeCode(i.Id) ?? i.Id) == key)) return;
+        var copy = status.Clone();
+        copy.Issues.RemoveAll(i => (HmsCatalog.NormalizeCode(i.Id) ?? i.Id) == key);
+        Status = copy;
     }
 
     /// <summary>Shows a code again, right away if the last report has it: the printer only resends its issues when
     /// they change, so an idle one may not report it again for a long time.</summary>
     internal void Unignore(string id)
     {
-        if (!IsIgnored(id)) return;
-        var left = Config.IgnoredIssues!.Where(i => i != id).ToList();
+        var key = HmsCatalog.NormalizeCode(id) ?? id;
+        if (!IsIgnored(key)) return;
+        var left = Config.IgnoredIssues!.Where(i => i != key).ToList();
         Config = Config with { IgnoredIssues = left.Count == 0 ? null : left };
-        if (Status is not { } status || _lastReported?.Issues.Find(i => i.Id == id) is not { } issue || Dismissed.ContainsKey(id)) return;
+        if (Status is not { } status || _lastReported?.Issues.Find(i => (HmsCatalog.NormalizeCode(i.Id) ?? i.Id) == key) is not { } issue || Dismissed.ContainsKey(issue.Id)) return;
         var copy = status.Clone();
         copy.Issues.Add(issue);
         copy.Issues = copy.Issues.OrderBy(i => i.Severity).ToList();

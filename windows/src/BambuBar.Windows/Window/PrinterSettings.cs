@@ -36,6 +36,9 @@ internal sealed class PrinterSettingsGroup
     private readonly ToggleSwitch _camera;
     private readonly Region _cameraWarning = new();
     private readonly Region _ignored = new();
+    private readonly TextField _addCodeField = new(Loc.T("HMS code"), width: 240, placeholder: "HMS_0500_0500_0001_0031", mono: true);
+    private readonly ChromeButton _addCodeButton;
+    private readonly TextBlock _addCodeFeedback = Ui.Paragraph("", WRamp.Note, ThemeKeys.TextSecondary);
     private string _savedName = "";
 
     public FrameworkElement Root { get; }
@@ -80,6 +83,14 @@ internal sealed class PrinterSettingsGroup
         _body.Children.Add(_cameraWarning.Host);
         _body.Children.Add(W.Divider());
         _body.Children.Add(_ignored.Host);
+        _addCodeButton = W.Button(Loc.T("Add"), AddIgnoredCode, small: true);
+        _addCodeButton.VerticalAlignment = VerticalAlignment.Center;
+        _addCodeButton.IsEnabled = false;
+        _addCodeField.OnChange(UpdateAddCode).OnKeys(AddIgnoredCode);
+        _addCodeFeedback.Visibility = Visibility.Collapsed;
+        AutomationProperties.SetLiveSetting(_addCodeFeedback, AutomationLiveSetting.Polite);
+        var addCodeRow = new Stack { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _addCodeField, _addCodeButton } };
+        _body.Children.Add(new Stack { Spacing = 4, Children = { addCodeRow, _addCodeFeedback } });
         _body.Children.Add(W.Divider());
         var forgetRow = Ui.Columns("*", "Auto");
         var follows = W.Note(Loc.T("Bambu Bar follows the printer if its IP address changes."));
@@ -142,8 +153,7 @@ internal sealed class PrinterSettingsGroup
         });
     }
 
-    /// <summary>The codes hidden with Ignore next to an issue, each with Bambu's text for this model and a way to
-    /// show it again. Codes are only added from an issue the printer reported, never typed in.</summary>
+    /// <summary>The codes hidden for this printer, each with Bambu's text for this model and a way to show it again.</summary>
     private void ShowIgnored(PrinterConfig config)
     {
         var ids = config.IgnoredIssues ?? [];
@@ -154,7 +164,7 @@ internal sealed class PrinterSettingsGroup
                 ? Ui.Text(Loc.T("None"), WRamp.Body, null, ThemeKeys.TextSecondary)
                 : new Border()));
             if (ids.Count == 0)
-                list.Children.Add(W.Note(Loc.T("To stop showing a code for this printer, click **Ignore** next to the issue on the Printer page.")));
+                list.Children.Add(W.Note(Loc.T("To stop showing a code for this printer, click **Ignore** on an issue or in Activity, or enter a code below.")));
             var model = config.Serial.Length >= 3 ? config.Serial[..3] : null;
             foreach (var id in ids)
             {
@@ -174,6 +184,49 @@ internal sealed class PrinterSettingsGroup
             }
             return list;
         });
+    }
+
+    private void UpdateAddCode()
+    {
+        _addCodeButton.IsEnabled = _addCodeField.Text.Trim().Length > 0;
+        if (_addCodeFeedback.Visibility == Visibility.Visible) ClearIgnoredCodeFeedback();
+    }
+
+    private void AddIgnoredCode()
+    {
+        var raw = _addCodeField.Text.Trim();
+        if (raw.Length == 0) return;
+        var normalized = HmsCatalog.NormalizeCode(raw);
+        if (normalized is null)
+        {
+            ShowIgnoredCodeFeedback(Loc.T("Enter a code like HMS_0500_0500_0001_0031"), error: true);
+            return;
+        }
+        if (_ctx.Store.Session(_serial)?.IsIgnored(normalized) == true)
+        {
+            ShowIgnoredCodeFeedback(Loc.T("Already ignored"), error: false);
+            return;
+        }
+        if (_ctx.Store.IgnoreCode(_serial, normalized))
+        {
+            _addCodeField.Text = "";
+            ClearIgnoredCodeFeedback();
+        }
+    }
+
+    private void ShowIgnoredCodeFeedback(string message, bool error)
+    {
+        _addCodeFeedback.Text = message;
+        if (error) _addCodeFeedback.Foreground = _ctx.Ink(Palette.Failed);
+        else _addCodeFeedback.SetResourceReference(TextBlock.ForegroundProperty, ThemeKeys.TextSecondary);
+        _addCodeFeedback.Visibility = Visibility.Visible;
+        Announce.Changed(_addCodeFeedback);
+    }
+
+    private void ClearIgnoredCodeFeedback()
+    {
+        _addCodeFeedback.Text = "";
+        _addCodeFeedback.Visibility = Visibility.Collapsed;
     }
 
     private void UpdateName()

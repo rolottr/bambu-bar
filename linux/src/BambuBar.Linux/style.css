@@ -207,3 +207,6 @@ window.theme-omarchy, window.theme-omarchy.tray-popup { border-radius: 0; }
 .badge.activity-outcome-applied { color: #21cc6b; background: alpha(#21cc6b,.14); }
 .badge.activity-outcome-failed { color: #ff5c5c; background: alpha(#ff5c5c,.14); }
 .badge.activity-outcome-sent { opacity: .75; }
+.activity-ignore { min-height: 20px; padding: 1px 6px; font-size: 11px; font-weight: 600; color: #087bfa; box-shadow: none; }
+.theme-native .activity-ignore { color: var(--accent-color); }
+.badge.activity-ignored { opacity: .75; }
