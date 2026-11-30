@@ -473,19 +473,29 @@ struct FilamentStrip: View {
     /// Past this height the units scroll inside the card. An H2 takes four AMS and eight AMS HTs, and the menu
     /// bar panel can't scroll or grow past the screen.
     var maxHeight: CGFloat?
+    /// Set to false in non-interactive previews embedded inside a scrolling page so no nested ScrollView is created.
+    var scrollable = true
 
     var body: some View {
         if let maxHeight {
-            ScrollViewReader { proxy in
-                ScrollView(.vertical) {
+            Group {
+                if scrollable {
+                    ScrollViewReader { proxy in
+                        ScrollView(.vertical) {
+                            units.padding(12)
+                        }
+                        .scrollBounceBehavior(.basedOnSize)
+                        // Opens on the unit feeding the print, which may be one of the lower ones.
+                        .onAppear { if let unit = activeUnit { proxy.scrollTo(unit, anchor: .center) } }
+                    }
+                    .frame(maxHeight: maxHeight)
+                    .fixedSize(horizontal: false, vertical: true)
+                } else {
                     units.padding(12)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxHeight: maxHeight, alignment: .top)
                 }
-                .scrollBounceBehavior(.basedOnSize)
-                // Opens on the unit feeding the print, which may be one of the lower ones.
-                .onAppear { if let unit = activeUnit { proxy.scrollTo(unit, anchor: .center) } }
             }
-            .frame(maxHeight: maxHeight)
-            .fixedSize(horizontal: false, vertical: true)
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .panel(radius: 18, padding: 0)
         } else {

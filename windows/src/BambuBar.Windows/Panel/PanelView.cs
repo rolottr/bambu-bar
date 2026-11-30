@@ -223,7 +223,7 @@ public sealed class PanelView : Border, IDisposable
         _camera = new CameraSection(_ctx);
         _temperatures = new TemperatureSection(_ctx);
         _fans = new FanSection(_ctx);
-        _filament = new FilamentSection(_ctx);
+        _filament = new FilamentSection(_ctx, maxHeight: 360);
         _controls = new ControlsSection(_ctx);
         _connection = new ConnectionSection(_ctx);
         _update = new UpdateSection(_ctx);

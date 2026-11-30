@@ -95,6 +95,7 @@ internal sealed class FleetSection : PanelSection
             Content = _list, MaxHeight = 440, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false,
         };
+        Ui.ForwardUnconsumedWheel(_root);
     }
 
     public override FrameworkElement Root => _root;

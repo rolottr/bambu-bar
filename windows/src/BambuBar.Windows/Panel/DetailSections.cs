@@ -423,25 +423,34 @@ internal sealed class FanSection : PanelSection
 }
 
 /// <summary>The filament strip (the Mac's FilamentStrip): one row per AMS unit with its climate, each spool with its
-/// material and what's left, the external spool at the end. Scrolls past 360 DIPs (an H2 can carry twelve units) and
-/// opens on the unit feeding the print.</summary>
+/// material and what's left, the external spool at the end. When <paramref name="maxHeight"/> is set (the tray panel,
+/// where an H2 can carry twelve units), scrolls past that height and opens on the unit feeding the print; otherwise
+/// grows with the page so it never nests a scroll viewer inside the window's.</summary>
 internal sealed class FilamentSection : PanelSection
 {
     private readonly Border _root;
-    private readonly ScrollViewer _scroller;
+    private readonly ScrollViewer? _scroller;
     private readonly Stack _units = new() { Spacing = 9 };
     private string _key = "";
     private FrameworkElement? _activeUnit;
     private bool _scrollPending;
 
-    public FilamentSection(PanelContext ctx) : base(ctx)
+    public FilamentSection(PanelContext ctx, double? maxHeight = null) : base(ctx)
     {
-        _scroller = new ScrollViewer
+        if (maxHeight is { } cap)
         {
-            Content = _units, MaxHeight = 360, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, Padding = new Thickness(12),
-        };
-        _root = Ui.Card(_scroller, Metrics.Card, new Thickness(0));
+            _scroller = new ScrollViewer
+            {
+                Content = _units, MaxHeight = cap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, Padding = new Thickness(12),
+            };
+            Ui.ForwardUnconsumedWheel(_scroller);
+            _root = Ui.Card(_scroller, Metrics.Card, new Thickness(0));
+        }
+        else
+        {
+            _root = Ui.Card(_units, Metrics.Card, new Thickness(12));
+        }
     }
 
     public override FrameworkElement Root => _root;
@@ -460,7 +469,7 @@ internal sealed class FilamentSection : PanelSection
             _key = key;
             Rebuild(s, ext, activeId);
         }
-        if (_scrollPending && _activeUnit is { } unit)
+        if (_scroller is not null && _scrollPending && _activeUnit is { } unit)
         {
             _scrollPending = false;
             _root.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => unit.BringIntoView());

@@ -203,6 +203,7 @@ private struct ActivityEventsCard: View {
                         }
                         .padding(.vertical, 6)
                     }
+                    .scrollBounceBehavior(.basedOnSize)
                     .frame(minHeight: 220, maxHeight: 360)
                 }
             }
