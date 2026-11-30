@@ -1,15 +1,28 @@
 #!/usr/bin/env bash
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
+version="${1:-}"
 output="$repo/build/linux/Bambu-Bar.plasmoid"
 mkdir -p "$(dirname "$output")"
-python3 - "$repo/linux/plasma" "$output" "$repo/LICENSE" <<'PY'
-import pathlib, sys, zipfile, tempfile, subprocess
+python3 - "$repo/linux/plasma" "$output" "$repo/LICENSE" "$repo/project.yml" "$version" <<'PY'
+import json, pathlib, re, sys, zipfile, tempfile, subprocess
 root = pathlib.Path(sys.argv[1])
+version = sys.argv[5]
+if not version:
+    match = re.search(r'^\s*MARKETING_VERSION:\s*"?([0-9.]+)"?', pathlib.Path(sys.argv[4]).read_text(encoding='utf-8'), re.M)
+    if not match:
+        raise SystemExit('No MARKETING_VERSION in project.yml')
+    version = match.group(1)
 with zipfile.ZipFile(sys.argv[2], 'w', zipfile.ZIP_DEFLATED) as archive:
     for path in sorted(root.rglob('*')):
         if path.is_file():
-            archive.write(path, path.relative_to(root))
+            rel = path.relative_to(root)
+            if rel.as_posix() == 'metadata.json':
+                meta = json.loads(path.read_text(encoding='utf-8'))
+                meta['KPlugin']['Version'] = version
+                archive.writestr('metadata.json', json.dumps(meta, indent=2) + '\n')
+            else:
+                archive.write(path, rel)
     archive.write(sys.argv[3], 'LICENSE')
     native = root.parent / 'native'
     archive.write(native / 'kde/Kit.qml', 'contents/ui/NativeKit.qml')

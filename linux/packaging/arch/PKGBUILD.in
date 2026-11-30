@@ -10,7 +10,7 @@ conflicts=('bambu-bar')
 depends=('libadwaita' 'gtk4' 'libsecret' 'icu' 'openssl' 'zlib' 'krb5' 'libglvnd'
          'python-gobject' 'quickshell' 'qt6-quick3d')
 options=('!strip' '!debug')
-source=("$url/releases/download/linux-v$pkgver-$pkgrel/Bambu-Bar-$pkgver-omarchy-x86_64.tar.zst")
+source=("$url/releases/download/v$pkgver/Bambu-Bar-$pkgver-omarchy-x86_64.tar.zst")
 sha256sums=('@SHA256@')
 
 package() {
