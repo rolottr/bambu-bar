@@ -8,16 +8,15 @@
   <img src=".github/assets/menubar.webp" width="600" alt="Animated menu bar item showing 66% and 54 minutes left, with its panel open: the 3D printer model, progress, temperatures and AMS spools in grams; the print pauses because the filament ran out, then the panel switches to the list of all six printers">
 </p>
 
-**Your Bambu Lab printer, one click away in the menu bar.**
+**Your Bambu Lab printer, one click away on Mac, Windows, and Linux.**
 
-Bambu Bar is a native macOS app that shows your 3D printer's progress, temperatures and filament without opening Bambu Studio or Bambu Handy. Glance at the menu bar for percent and time left, click for everything else, or keep a widget on your desktop.
+Bambu Bar is a native desktop monitor for **macOS 26+**, **Windows 10 & 11 (x64 and ARM64)**, and **Linux (Ubuntu GNOME 50, Kubuntu KDE Plasma 6.6, and Omarchy 4.5)** that shows live print progress, time left, nozzle/bed/chamber temperatures, AMS filament spools in grams, a floating always-on-top live camera (`⌘K` / `Ctrl+K`), desktop widgets, multi-printer status (**All Printers**), and native print notifications (finished, failed, paused, HMS errors) over your local network — without keeping Bambu Studio open or hosting a server. Works in both Cloud Mode and LAN Only Mode with no Bambu Lab account, cloud, or telemetry.
 
-Built with Swift and SwiftUI. Printer data stays local, with no app analytics. The GitHub build is free to use. Optional supporter licenses enable automatic updates; the Mac App Store edition is independent.
+MIT-licensed open source. Download free builds from [GitHub Releases](https://github.com/rolottr/bambu-bar/releases/latest), or buy the optional one-time **$9.99 USD Supporter license** at [bambubar.app/download](https://bambubar.app/download) (covers 2 devices across Mac, Windows, and Linux with automatic in-app updates and the Hero Supporter badge; the Mac App Store edition is distributed separately).
 
-**Linux:** Download a native package for Ubuntu GNOME, Kubuntu or Omarchy from the [Linux installation guide](LINUX.md).
-
-
-**Now on Windows too:** the same app lives in the notification area on Windows 10 and 11. See [Windows](#windows).
+- **macOS:** Native Swift & SwiftUI menu bar app + desktop widgets (Developer ID signed and notarized). See [Getting started](#getting-started).
+- **Windows:** Native system tray app + desktop widgets for Windows 10 & 11 (x64 / ARM64). See [Windows](#windows).
+- **Linux:** Native packages for Ubuntu GNOME, Kubuntu KDE Plasma, and Omarchy (plus Flatpak). See the [Linux installation guide](LINUX.md).
 
 [Getting started](#getting-started) · [Windows](#windows) · [Features](#features) · [Widgets](#desktop-widgets) · [Compatibility](#compatibility) · [Building](#building-from-source)
 
