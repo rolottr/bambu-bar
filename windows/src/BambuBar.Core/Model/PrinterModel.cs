@@ -106,8 +106,8 @@ public sealed record PrinterModel
     /// H2 family, H3C).</summary>
     private static readonly HashSet<string> UsbStorage = new(StringComparer.Ordinal) { "N7", "N6", "O1D", "O1E", "O1C", "O1S", "N10" };
 
-    /// <summary>A switchable chamber light (none on the A series).</summary>
-    public bool HasChamberLight => Shape is not (PrinterShape.BedSlinger or PrinterShape.Mini);
+    /// <summary>A switchable light (<c>chamber_light</c> in the report: the chamber bar, or the camera LED on the A series).</summary>
+    public bool HasChamberLight => true;
 
     public string BuildVolumeText => $"{BuildVolume.X} × {BuildVolume.Y} × {BuildVolume.Z} mm";
 

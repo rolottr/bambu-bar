@@ -124,21 +124,28 @@ public sealed class PrinterConnection : IDisposable
     public void StopPrint() => SendPrint(new() { ["command"] = "stop" });
     public void SetSpeed(SpeedLevel level) => SendPrint(new() { ["command"] = "print_speed", ["param"] = $"{(int)level}" });
 
+    /// <summary>Whether the printer's latest report lists a second chamber bar (<c>chamber_light2</c>, H2 series).</summary>
+    internal bool HasSecondChamberLight =>
+        Cast.DictArray(_document.Print.GetValueOrDefault("lights_report"))
+            ?.Any(l => Cast.AsString(l.GetValueOrDefault("node")) == "chamber_light2") == true;
+
     public void SetChamberLight(bool on)
     {
-        // Bambu Studio's lamp button sends both, on every printer. chamber_light is the bar every enclosed
-        // printer has; chamber_light2 is the second bar where the printer has one. A printer without that
-        // node refuses it and the first command still stands.
+        // chamber_light is the light every model exposes (the chamber bar, the left bar on an H2, or the camera LED
+        // on the A series). Send chamber_light2 only when the printer reports a second bar, so single-light printers
+        // don't reject an unknown node.
         var mode = on ? "on" : "off";
         SendLight("chamber_light", mode);
-        SendLight("chamber_light2", mode);
+        if (HasSecondChamberLight) SendLight("chamber_light2", mode);
     }
 
-    private void SendLight(string node, string mode) => Send("system", new()
+    internal static Dictionary<string, object?> LightCommandBody(string node, string mode) => new()
     {
         ["command"] = "ledctrl", ["led_node"] = node, ["led_mode"] = mode,
-        ["led_on_time"] = 500, ["led_off_time"] = 500, ["loop_times"] = 0, ["interval_time"] = 0,
-    });
+        ["led_on_time"] = 500, ["led_off_time"] = 500, ["loop_times"] = 1, ["interval_time"] = 1000,
+    };
+
+    private void SendLight(string node, string mode) => Send("system", LightCommandBody(node, mode));
 
     private void SendPrint(Dictionary<string, object?> body) => Send("print", body);
 
@@ -197,12 +204,9 @@ public sealed class PrinterConnection : IDisposable
                 _lastMessage = _now();
                 OnHeartbeat?.Invoke();
                 if (Decode(message.Payload) is not { } json) return;
-                if (Cast.Dict(json.GetValueOrDefault("print")) is { } p
-                    && Cast.AsString(p.GetValueOrDefault("command")) is { } command && command != "push_status"
-                    && Cast.AsString(p.GetValueOrDefault("result")) is { } result)
+                if (CommandAck(json) is { } ack)
                 {
-                    OnAck?.Invoke(command, result.Equals("success", StringComparison.OrdinalIgnoreCase),
-                        Cast.AsString(p.GetValueOrDefault("reason")));
+                    OnAck?.Invoke(ack.Command, ack.Ok, ack.Reason);
                 }
                 if (!_document.Apply(json)) return;
                 if (!_document.HasFullReport && !_document.Print.ContainsKey("gcode_state")) return;
@@ -240,6 +244,22 @@ public sealed class PrinterConnection : IDisposable
                 ScheduleReconnect();
                 break;
         }
+    }
+
+    /// <summary>Extracts a command acknowledgement from either the <c>print</c> or <c>system</c> section of a report.</summary>
+    internal static (string Command, bool Ok, string? Reason)? CommandAck(Dictionary<string, object?> json)
+    {
+        foreach (var section in new[] { "print", "system" })
+        {
+            if (Cast.Dict(json.GetValueOrDefault(section)) is { } body
+                && Cast.AsString(body.GetValueOrDefault("command")) is { } command && command != "push_status"
+                && Cast.AsString(body.GetValueOrDefault("result")) is { } result)
+            {
+                return (command, result.Equals("success", StringComparison.OrdinalIgnoreCase),
+                    Cast.AsString(body.GetValueOrDefault("reason")));
+            }
+        }
+        return null;
     }
 
     private void PublishStatus()

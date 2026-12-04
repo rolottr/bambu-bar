@@ -87,15 +87,19 @@ final class PrinterConnection {
     func stopPrint() { sendPrint(["command": "stop"]) }
     func setSpeed(_ level: SpeedLevel) { sendPrint(["command": "print_speed", "param": "\(level.rawValue)"]) }
 
-    /// `chamber_light` is the bar every enclosed printer has (the left one on an H2). `chamber_light2` is the
-    /// right bar, and only an H2 has it.
+    /// `chamber_light` is the light every model exposes (the chamber bar, the left bar on an H2, or the camera LED
+    /// on the A series). `chamber_light2` is the right bar, and only an H2 has it.
     func setChamberLight(_ on: Bool, node: String = "chamber_light") {
         sendLight(node, on ? "on" : "off")
     }
 
+    static func lightCommandPayload(node: String, mode: String) -> [String: Any] {
+        ["system": ["command": "ledctrl", "led_node": node, "led_mode": mode,
+                    "led_on_time": 500, "led_off_time": 500, "loop_times": 1, "interval_time": 1000]]
+    }
+
     private func sendLight(_ node: String, _ mode: String) {
-        send(["system": ["command": "ledctrl", "led_node": node, "led_mode": mode,
-                         "led_on_time": 500, "led_off_time": 500, "loop_times": 0, "interval_time": 0]], key: "system")
+        send(Self.lightCommandPayload(node: node, mode: mode), key: "system")
     }
 
     private func sendPrint(_ body: [String: Any]) { send(["print": body], key: "print") }
@@ -152,9 +156,8 @@ final class PrinterConnection {
             lastMessage = Date()
             onHeartbeat?()
             guard let json = Self.decode(payload) else { return }
-            if let p = json["print"] as? [String: Any], let command = p["command"] as? String,
-               command != "push_status", let result = p["result"] as? String {
-                onAck?(command, result.lowercased() == "success", p["reason"] as? String)
+            if let ack = Self.commandAck(from: json) {
+                onAck?(ack.command, ack.ok, ack.reason)
             }
             guard document.apply(json) else { return }
             guard document.hasFullReport || document.print["gcode_state"] != nil else { return }
@@ -249,6 +252,18 @@ final class PrinterConnection {
     private func suspend() {
         retry?.invalidate()
         closeClient()
+    }
+
+    /// Extracts a command acknowledgement from either the `print` or `system` section of a printer report.
+    static func commandAck(from json: [String: Any]) -> (command: String, ok: Bool, reason: String?)? {
+        for section in ["print", "system"] {
+            guard let body = json[section] as? [String: Any],
+                  let command = body["command"] as? String,
+                  command != "push_status",
+                  let result = body["result"] as? String else { continue }
+            return (command, result.lowercased() == "success", body["reason"] as? String)
+        }
+        return nil
     }
 
     /// Some firmware sends bytes that aren't valid UTF-8; fall back to Latin-1 rather than drop the report.

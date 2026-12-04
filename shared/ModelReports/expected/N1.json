@@ -108,7 +108,7 @@
   },
   "canceled" : false,
   "chamber" : null,
-  "chamberLightOn" : null,
+  "chamberLightOn" : true,
   "chamberTarget" : null,
   "circulationFan" : null,
   "controlsLocked" : false,

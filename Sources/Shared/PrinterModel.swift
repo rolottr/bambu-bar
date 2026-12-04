@@ -22,8 +22,8 @@ struct PrinterModel: Equatable, Sendable {
     var chamberHeaterMax: Int?
     var hasAuxFan: Bool
     var hasChamberFan: Bool
-    /// A switchable chamber light (none on the A series).
-    var hasChamberLight: Bool { shape != .bedSlinger && shape != .mini }
+    /// A switchable light (`chamber_light` in the report: the chamber bar, or the camera LED on the A series).
+    var hasChamberLight: Bool { true }
     /// The AMS reports humidity (not the AMS Lite of the A series).
     var hasAMSHumidity: Bool
     /// Only the AMS Lite fits (A1, A1 mini).

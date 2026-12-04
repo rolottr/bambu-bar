@@ -72,6 +72,7 @@ final class ModelReportTests: XCTestCase {
         for (model, status, print) in try reports() {
             let nodes = (print["lights_report"] as? [[String: Any]])?.compactMap { $0["node"] as? String } ?? []
             XCTAssertEqual(nodes, expected[model.code], model.name)
+            XCTAssertNotNil(status.chamberLightOn, "\(model.name): chamber_light preserved")
             XCTAssertEqual(status.chamberLight2On != nil, twoBar.contains(model.code), model.name)
         }
         var doc = ReportDocument()
@@ -179,5 +180,55 @@ final class ModelReportTests: XCTestCase {
         XCTAssertNil(ReportParser.int("1e300"))
         XCTAssertEqual(ReportParser.int("42"), 42)
         XCTAssertEqual(ReportParser.int("42.9"), 42)
+    }
+
+    /// A real A1 capture keeps its `chamber_light` state after fitting to the A1 model (issue #24).
+    func testRealA1ReportKeepsLight() throws {
+        let file = Self.shared.appendingPathComponent("scripts/emulator/a1-sample.json")
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        var doc = ReportDocument()
+        doc.apply(try XCTUnwrap(json["pushall"] as? [String: Any]))
+        var s = ReportParser.status(from: doc, hms: .shared)
+        s.fit(to: PrinterModel.find(code: "N2S"))
+        XCTAssertEqual(s.chamberLightOn, false)
+        XCTAssertNil(s.chamberLight2On)
+    }
+
+    /// `ledctrl` matches Bambu Studio / OrcaSlicer timing fields, and `system` command acks are parsed alongside `print`.
+    @MainActor
+    func testLightCommandPayloadAndSystemAcks() throws {
+        let payload = PrinterConnection.lightCommandPayload(node: "chamber_light", mode: "on")
+        let system = try XCTUnwrap(payload["system"] as? [String: Any])
+        XCTAssertEqual(system["command"] as? String, "ledctrl")
+        XCTAssertEqual(system["led_node"] as? String, "chamber_light")
+        XCTAssertEqual(system["led_mode"] as? String, "on")
+        XCTAssertEqual(system["led_on_time"] as? Int, 500)
+        XCTAssertEqual(system["led_off_time"] as? Int, 500)
+        XCTAssertEqual(system["loop_times"] as? Int, 1)
+        XCTAssertEqual(system["interval_time"] as? Int, 1000)
+
+        let okAck = try XCTUnwrap(PrinterConnection.commandAck(from: [
+            "system": ["command": "ledctrl", "led_node": "chamber_light", "result": "SUCCESS"],
+        ]))
+        XCTAssertEqual(okAck.command, "ledctrl")
+        XCTAssertTrue(okAck.ok)
+        XCTAssertNil(okAck.reason)
+
+        let failAck = try XCTUnwrap(PrinterConnection.commandAck(from: [
+            "system": ["command": "ledctrl", "led_node": "chamber_light", "result": "fail", "reason": "verify failed"],
+        ]))
+        XCTAssertEqual(failAck.command, "ledctrl")
+        XCTAssertFalse(failAck.ok)
+        XCTAssertEqual(failAck.reason, "verify failed")
+
+        let printAck = try XCTUnwrap(PrinterConnection.commandAck(from: [
+            "print": ["command": "pause", "result": "success"],
+        ]))
+        XCTAssertEqual(printAck.command, "pause")
+        XCTAssertTrue(printAck.ok)
+
+        XCTAssertNil(PrinterConnection.commandAck(from: [
+            "print": ["command": "push_status", "result": "success"],
+        ]))
     }
 }

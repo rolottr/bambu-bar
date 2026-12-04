@@ -179,6 +179,96 @@ public class TlsAndMqttTests
         Assert.IsType<MqttClient.Failure.Unreachable>(failure);
     }
 
+    [Fact]
+    public async Task SingleLightPrinterOnlySendsChamberLightAndSurfacesSystemRejections()
+    {
+        var published = new ConcurrentQueue<string>();
+        var initialReport = """{"print":{"gcode_state":"IDLE","msg":0,"lights_report":[{"node":"chamber_light","mode":"off"}]}}""";
+        var ackReply = """{"system":{"command":"ledctrl","led_node":"chamber_light","result":"fail","reason":"verify failed"}}""";
+        await using var server = new LoopbackTlsServer(Serial, LightBroker(initialReport, ackReply, published));
+
+        using var conn = new PrinterConnection();
+        var online = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ack = new TaskCompletionSource<(string Command, bool Ok, string? Reason)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        conn.OnPhase = p => { if (p is PrinterConnection.Phase.Online) online.TrySetResult(); };
+        conn.OnAck = (cmd, ok, reason) => ack.TrySetResult((cmd, ok, reason));
+        conn.Context.Post(_ => conn.Start(new BambuBar.Core.Model.PrinterConfig
+            { Host = $"127.0.0.1:{server.Port}", Serial = Serial, Name = "A1 mini", ModelCode = "N1" }, "12345678", insecure: true), null);
+
+        await online.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        conn.Context.Post(_ => conn.SetChamberLight(true), null);
+
+        var (command, ok, reason) = await ack.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal("ledctrl", command);
+        Assert.False(ok);
+        Assert.Equal("verify failed", reason);
+
+        var lightMessages = published.Where(m => m.Contains("\"ledctrl\"", StringComparison.Ordinal)).ToList();
+        var single = Assert.Single(lightMessages);
+        Assert.Contains("\"led_node\":\"chamber_light\"", single);
+        Assert.Contains("\"loop_times\":1", single);
+        Assert.Contains("\"interval_time\":1000", single);
+    }
+
+    [Fact]
+    public async Task DualLightPrinterSendsBothChamberBars()
+    {
+        var published = new ConcurrentQueue<string>();
+        var initialReport = """{"print":{"gcode_state":"IDLE","msg":0,"lights_report":[{"node":"chamber_light","mode":"off"},{"node":"chamber_light2","mode":"off"}]}}""";
+        var ackReply = """{"system":{"command":"ledctrl","result":"success"}}""";
+        await using var server = new LoopbackTlsServer(Serial, LightBroker(initialReport, ackReply, published));
+
+        using var conn = new PrinterConnection();
+        var online = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        conn.OnPhase = p => { if (p is PrinterConnection.Phase.Online) online.TrySetResult(); };
+        conn.Context.Post(_ => conn.Start(new BambuBar.Core.Model.PrinterConfig
+            { Host = $"127.0.0.1:{server.Port}", Serial = Serial, Name = "H2D", ModelCode = "O1D" }, "12345678", insecure: true), null);
+
+        await online.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        conn.Context.Post(_ => conn.SetChamberLight(true), null);
+
+        await WaitFor(() => published.Count(m => m.Contains("\"ledctrl\"", StringComparison.Ordinal)) >= 2);
+        var lightMessages = published.Where(m => m.Contains("\"ledctrl\"", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, lightMessages.Count);
+        Assert.Contains(lightMessages, m => m.Contains("\"led_node\":\"chamber_light\"", StringComparison.Ordinal));
+        Assert.Contains(lightMessages, m => m.Contains("\"led_node\":\"chamber_light2\"", StringComparison.Ordinal));
+    }
+
+    private static Func<SslStream, CancellationToken, Task> LightBroker(string initialReport, string ledAck, ConcurrentQueue<string> published) => async (tls, token) =>
+    {
+        static async Task SendReport(SslStream s, string json, CancellationToken ct)
+        {
+            var topic = Encoding.UTF8.GetBytes($"device/{Serial}/report");
+            var msg = Encoding.UTF8.GetBytes(json);
+            var payload = new List<byte> { (byte)(topic.Length >> 8), (byte)topic.Length };
+            payload.AddRange(topic);
+            payload.AddRange(msg);
+            await s.WriteAsync(Frame(0x30, [.. payload]), ct);
+        }
+
+        while (!token.IsCancellationRequested)
+        {
+            var (type, body) = await ReadPacket(tls, token);
+            if (type < 0) return;
+            switch (type)
+            {
+                case 1: // CONNECT
+                    await tls.WriteAsync(new byte[] { 0x20, 2, 0, 0 }, token);
+                    break;
+                case 8: // SUBSCRIBE
+                    await SendReport(tls, initialReport, token);
+                    break;
+                case 3: // PUBLISH (QoS 0 from client)
+                    var topicLen = (body[0] << 8) | body[1];
+                    var text = Encoding.UTF8.GetString(body, 2 + topicLen, body.Length - 2 - topicLen);
+                    published.Enqueue(text);
+                    if (text.Contains("\"ledctrl\"", StringComparison.Ordinal))
+                        await SendReport(tls, ledAck, token);
+                    break;
+            }
+        }
+    };
+
     private static async Task WaitFor(Func<bool> condition)
     {
         for (var i = 0; i < 100 && !condition(); i++) await Task.Delay(50, TestContext.Current.CancellationToken);

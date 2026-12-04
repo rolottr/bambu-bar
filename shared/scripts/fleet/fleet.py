@@ -60,7 +60,7 @@ CERTS = "/tmp/fleet-certs"
 # chamber: "sensor" reports a real reading, "placeholder" sends chamber_temper 5 without a sensor (P1, A1: the
 # app must hide it), None sends nothing. door: `fun` bit 12, the printer has a door sensor and reports it in `stat`.
 # lights: the nodes in lights_report, in the order the printer sends them. chamber_light is the chamber bar
-# (the A1 lists one it doesn't have); chamber_light2 is a second bar, on the printers whose reports include it.
+# (or the camera LED on the A series); chamber_light2 is a second bar, on the printers whose reports include it.
 # work_light is the toolhead light and stays flashing.
 # fans: the `airduct` parts as (id, func, percent while printing); by default part cooling, then aux and exhaust
 # where the model has them. Bambu Studio names a part by bits 4-11 of its id: 1 part, 2 aux, 3 exhaust, and on the

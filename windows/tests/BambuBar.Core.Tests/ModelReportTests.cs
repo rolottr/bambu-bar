@@ -84,11 +84,12 @@ public class ModelReportTests
             ["C11"] = chamberOnly, ["C12"] = chamberOnly, ["N1"] = chamberOnly, ["N2S"] = chamberOnly, ["N9"] = chamberOnly,
         };
         Assert.Equal(PrinterModel.All.Select(m => m.Code).ToHashSet(), expected.Keys.ToHashSet());
-        foreach (var (model, _, print) in Reports())
+        foreach (var (model, status, print) in Reports())
         {
             var nodes = Cast.DictArray(print.GetValueOrDefault("lights_report"))?
                 .Select(light => Cast.AsString(light.GetValueOrDefault("node")) ?? "").ToList() ?? [];
             Assert.Equal(expected[model.Code], nodes);
+            Assert.True(status.ChamberLightOn is not null, $"{model.Name}: chamber_light preserved");
         }
         var doc = new ReportDocument();
         doc.Apply(new()
@@ -215,5 +216,55 @@ public class ModelReportTests
         Assert.Null(ReportParser.Int("1e300"));
         Assert.Equal(42, ReportParser.Int("42"));
         Assert.Equal(42, ReportParser.Int("42.9"));
+    }
+
+    /// <summary>A real A1 capture keeps its <c>chamber_light</c> state after fitting to the A1 model (issue #24).</summary>
+    [Fact]
+    public void RealA1ReportKeepsLight()
+    {
+        var json = Assert.IsType<Dictionary<string, object?>>(
+            PlainJson.Parse(File.ReadAllText(Repo.Shared("scripts", "emulator", "a1-sample.json"))));
+        var doc = new ReportDocument();
+        doc.Apply(Assert.IsType<Dictionary<string, object?>>(json["pushall"]));
+        var s = ReportParser.Status(doc, HmsCatalog.Shared);
+        s.FitTo(PrinterModel.Find("N2S"));
+        Assert.Equal(false, s.ChamberLightOn);
+    }
+
+    /// <summary><c>ledctrl</c> matches Bambu Studio / OrcaSlicer timing fields, and <c>system</c> acks are parsed alongside <c>print</c>.</summary>
+    [Fact]
+    public void LightCommandPayloadAndSystemAcks()
+    {
+        var body = PrinterConnection.LightCommandBody("chamber_light", "on");
+        Assert.Equal("ledctrl", body["command"]);
+        Assert.Equal("chamber_light", body["led_node"]);
+        Assert.Equal("on", body["led_mode"]);
+        Assert.Equal(500, body["led_on_time"]);
+        Assert.Equal(500, body["led_off_time"]);
+        Assert.Equal(1, body["loop_times"]);
+        Assert.Equal(1000, body["interval_time"]);
+
+        var okAck = PrinterConnection.CommandAck(new()
+        {
+            ["system"] = new Dictionary<string, object?> { ["command"] = "ledctrl", ["led_node"] = "chamber_light", ["result"] = "SUCCESS" },
+        });
+        Assert.Equal(("ledctrl", true, (string?)null), okAck);
+
+        var failAck = PrinterConnection.CommandAck(new()
+        {
+            ["system"] = new Dictionary<string, object?> { ["command"] = "ledctrl", ["led_node"] = "chamber_light", ["result"] = "fail", ["reason"] = "verify failed" },
+        });
+        Assert.Equal(("ledctrl", false, "verify failed"), failAck);
+
+        var printAck = PrinterConnection.CommandAck(new()
+        {
+            ["print"] = new Dictionary<string, object?> { ["command"] = "pause", ["result"] = "success" },
+        });
+        Assert.Equal(("pause", true, (string?)null), printAck);
+
+        Assert.Null(PrinterConnection.CommandAck(new()
+        {
+            ["print"] = new Dictionary<string, object?> { ["command"] = "push_status", ["result"] = "success" },
+        }));
     }
 }
