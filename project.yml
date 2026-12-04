@@ -25,7 +25,7 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "3.1.1"
+    MARKETING_VERSION: "3.1.2"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: PCZ6F8Q9DZ
     APP_GROUP: "$(DEVELOPMENT_TEAM).dev.rolottr.BambuBar"
@@ -188,6 +188,11 @@ targets:
       - path: Sources/BambuBar/Printer/VideoDepacketizer.swift
       - path: Sources/BambuBar/Printer/SlicerImport.swift
       - path: Sources/BambuBar/Printer/Discovery.swift
+      - path: Sources/BambuBar/Printer/HMSCatalog.swift
+      - path: Sources/BambuBar/Services/AppLanguage.swift
+      - path: Sources/BambuBar/Services/RelaunchTicketStore.swift
+      - path: shared/HMS
+        buildPhase: resources
       - path: Sources/BambuBar/Printer/PrinterConfig.swift
     settings:
       base:
