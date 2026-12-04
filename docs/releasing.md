@@ -131,6 +131,10 @@ Before publication, build the tagged source on the GNOME, KDE and Omarchy hosts;
 
 | Version | Channel | Build | Commit | Date | Status |
 | --- | --- | --- | --- | --- | --- |
+| 3.1.2 | GitHub (Mac) | 202612041541 | `v3.1.2` | 2026-12-04 | Published, latest unified release; zip SHA-256 `f61be91daaa85b731d18a194cb1f92aa631c4b04f798961fd3dc7db48fc0facf`; GitHub bridge `appcast.xml` attached (`3.1.0+` supporters read `bambubar.app/appcast.xml`) |
+| 3.1.2 | GitHub (Windows) | CI run 47356506620 | `v3.1.2` | 2026-12-04 | Published, unsigned; x64 SHA-256 `2711e45fed4bdfa20fdd07deb4c91fbf27d5c1d326dad7d05481f82ce8b37fd4`, ARM64 SHA-256 `c1dc9d8d6f48fb916bded53fad75d746ee61acb0747e94410f6105f2fc5ffc85`; with `rainmeter-5.0.0.5293-source.zip` |
+| 3.1.2 | GitHub (Linux) | Local builds on the GNOME, KDE and Omarchy VMs | `v3.1.2` | 2026-12-04 | Published in unified `v3.1.2` release; GNOME .deb, Plasma .deb, Omarchy pacman package, source payload, and AUR recipe; digests in `SHA256SUMS` |
+| 3.1.2 | App Store | 20261204.1543 | `v3.1.2` | 2026-12-04 | Archived and exported locally; not uploaded |
 | 3.1.1 | GitHub (Mac) | 202611301409 | `v3.1.1` | 2026-11-30 | Published, latest unified release; zip SHA-256 `834871f2c198a9b33cdfcc51785343459838e929812af60fddbe422e3d5d5024`; GitHub bridge `appcast.xml` attached (`3.1.0+` supporters read `bambubar.app/appcast.xml`) |
 | 3.1.1 | GitHub (Windows) | CI run 46423939977 | `v3.1.1` | 2026-11-30 | Published, unsigned; x64 SHA-256 `72719bf64960a4da9a4c91b85d3b75170dcd543ab41f00085d63fadce5d40433`, ARM64 SHA-256 `745184cd802620a4bdeee9ba29b9f00004459249c6b242fc93ab114dda2cdf0a`; with `rainmeter-5.0.0.5293-source.zip` |
 | 3.1.1 | GitHub (Linux) | Local builds on the GNOME, KDE and Omarchy VMs | `v3.1.1` | 2026-11-30 | Published in unified `v3.1.1` release; GNOME .deb, Plasma .deb, Omarchy pacman package, source payload, and AUR recipe; digests in `SHA256SUMS` |
