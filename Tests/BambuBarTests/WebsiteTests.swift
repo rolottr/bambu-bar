@@ -18,6 +18,26 @@ final class WebsiteTests: XCTestCase {
                                                 "utm_campaign": "about", "utm_content": "support"])
     }
 
+    func testHelpMenuLinksUseHelpCampaign() {
+        let cases: [(URL, String, String)] = [
+            (Website.guides, "/guides", "help_menu"),
+            (Website.supportedPrinters, "/printers", "supported_printers"),
+            (Website.helpSupport, "/support", "support"),
+            (Website.helpChangelog, "/changelog", "release_notes"),
+        ]
+        for (url, expectedPath, expectedContent) in cases {
+            XCTAssertEqual(url.scheme, "https")
+            XCTAssertEqual(url.host, "bambubar.app")
+            XCTAssertEqual(url.path, expectedPath)
+            XCTAssertEqual(query(url), [
+                "utm_source": "bambu_bar",
+                "utm_medium": Website.medium,
+                "utm_campaign": "help",
+                "utm_content": expectedContent,
+            ])
+        }
+    }
+
     func testSupportLinkKeepsItsPlacement() {
         let url = Website.url("download", campaign: "support_project", content: "menu_panel")
         XCTAssertEqual(url.absoluteString,

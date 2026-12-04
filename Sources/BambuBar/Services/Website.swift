@@ -54,4 +54,10 @@ enum Website {
     static let changelog = url("changelog", campaign: "about", content: "release_notes")
     static let support = url("support", campaign: "about", content: "support")
     static let download = url("download", campaign: "update", content: "manual_download")
+
+    /// The Help menu's links.
+    static let guides = url("guides", campaign: "help", content: "help_menu")
+    static let supportedPrinters = url("printers", campaign: "help", content: "supported_printers")
+    static let helpSupport = url("support", campaign: "help", content: "support")
+    static let helpChangelog = url("changelog", campaign: "help", content: "release_notes")
 }

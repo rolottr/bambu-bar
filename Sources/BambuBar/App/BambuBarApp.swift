@@ -90,6 +90,17 @@ struct AppCommands: Commands {
                     .keyboardShortcut("k")
             }
         }
+        CommandGroup(replacing: .help) {
+            Button("Bambu Bar Help") { NSWorkspace.shared.open(Website.guides) }
+                .keyboardShortcut("?")
+            Button("Setup Guide…") { MainWindow.showSetupGuide() }
+            Divider()
+            Button("Supported Printers") { NSWorkspace.shared.open(Website.supportedPrinters) }
+            Button("Support & FAQ") { NSWorkspace.shared.open(Website.helpSupport) }
+            #if !APP_STORE
+            Button("Release Notes") { NSWorkspace.shared.open(Website.helpChangelog) }
+            #endif
+        }
     }
 }
 
