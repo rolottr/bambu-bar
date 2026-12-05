@@ -119,6 +119,40 @@ public sealed class PrinterArtTests : IDisposable
         Assert.Null(PrinterArt.Color(null));
     }
 
+    [Fact]
+    public void PooledCompositionIsDeterministicAcrossDirtyBufferReuse()
+    {
+        var first = PrinterArt.Compose(Printing(0.64, PrinterShape.Enclosed))!;
+        // Interleave other shapes and dimmed/empty scenes to exercise pooled float[] reuse and eviction.
+        _ = PrinterArt.Compose(new PrinterArt.Scene { Shape = PrinterShape.H3C, State = JobState.Idle, Dimmed = true })!;
+        _ = PrinterArt.Compose(Printing(0.95, PrinterShape.BedSlinger) with { LightOn = false, Spools = [] })!;
+        _ = PrinterArt.Compose(Printing(0.25, PrinterShape.Wide))!;
+        var second = PrinterArt.Compose(Printing(0.64, PrinterShape.Enclosed))!;
+
+        Assert.Equal((first.Width, first.Height), (second.Width, second.Height));
+        Assert.True(first.Pixels.AsSpan().SequenceEqual(second.Pixels));
+    }
+
+    [Fact]
+    public void LayerSetCacheIsBoundedAndClearable()
+    {
+        PrinterArt.ClearCache();
+        Assert.Equal(0, PrinterArt.CachedSetCount);
+
+        var expected = PrinterArt.Compose(Printing(0.5, PrinterShape.Enclosed))!;
+        foreach (var shape in Enum.GetValues<PrinterShape>())
+        {
+            Assert.NotNull(PrinterArt.Compose(new PrinterArt.Scene { Shape = shape, State = JobState.Idle }));
+            Assert.InRange(PrinterArt.CachedSetCount, 1, PrinterArt.MaxCachedSets);
+        }
+
+        PrinterArt.ClearCache();
+        Assert.Equal(0, PrinterArt.CachedSetCount);
+
+        var reloaded = PrinterArt.Compose(Printing(0.5, PrinterShape.Enclosed))!;
+        Assert.True(expected.Pixels.AsSpan().SequenceEqual(reloaded.Pixels));
+    }
+
     /// <summary>Renders for a person to look at (BAMBUBAR_ART_OUT=folder).</summary>
     [Fact]
     public void WritesSamplesWhenAsked()

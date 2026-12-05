@@ -20,9 +20,12 @@ public sealed class PanelWindow : Window
 {
     /// <summary>Within this long after a light dismiss, a tray click is the one that caused it: stay closed.</summary>
     private static readonly TimeSpan ReopenGuard = TimeSpan.FromMilliseconds(450);
+    /// <summary>How long after hiding the panel keeps its 3D viewport warm before releasing GPU/D3D9Ex surfaces.</summary>
+    private static readonly TimeSpan IdleReleaseDelay = TimeSpan.FromSeconds(45);
 
     private readonly PanelView _view;
     private readonly TranslateTransform _slide = new();
+    private readonly DispatcherTimer _idleRelease;
     private nint _hwnd;
     private bool _backdrop;
     private Native.POINT _anchor;
@@ -77,7 +80,19 @@ public sealed class PanelWindow : Window
         _view.ContentChanged += SchedulePlace;
         _view.HideRequested += HidePanel;
         AppTheme.Changed += OnThemeChanged;
+        _idleRelease = new DispatcherTimer(DispatcherPriority.ApplicationIdle) { Interval = IdleReleaseDelay };
+        _idleRelease.Tick += (_, _) =>
+        {
+            _idleRelease.Stop();
+            if (IsVisible || _quitting) return;
+            _view.ReleaseHiddenResources();
+            Model3D.Renderer3D.ReleaseIfIdle();
+            IdleReleased?.Invoke();
+        };
     }
+
+    /// <summary>Raised after the hidden panel released its idle 3D viewport and Direct3D resources.</summary>
+    public event Action? IdleReleased;
 
     public ThemeVariant Variant => _view.Variant;
 
@@ -91,9 +106,11 @@ public sealed class PanelWindow : Window
 
     public void ShowPanel()
     {
+        _idleRelease.Stop();
         _shownByClick = true;
         if (!Native.GetCursorPos(out _anchor)) _anchor = default;
         _view.Opening();
+        _view.AllowCamera = true;
         _view.IsLive = true;
         _hwnd = new WindowInteropHelper(this).EnsureHandle();
         Place(moveToMonitor: true, force: true);
@@ -110,8 +127,17 @@ public sealed class PanelWindow : Window
     public void HidePanel()
     {
         _shownByClick = false;
+        _view.AllowCamera = false;
         _view.IsLive = false;
         Hide();
+        ScheduleIdleRelease();
+    }
+
+    private void ScheduleIdleRelease()
+    {
+        if (_quitting) return;
+        _idleRelease.Stop();
+        _idleRelease.Start();
     }
 
     /// <summary>
@@ -122,10 +148,12 @@ public sealed class PanelWindow : Window
     public async Task PrimeAsync()
     {
         if (IsVisible || _quitting) return;
+        _idleRelease.Stop();
         var activated = ShowActivated;
         ShowActivated = false;
         Left = Top = -32000;
         _view.Opening();
+        _view.AllowCamera = false;
         _view.IsLive = true;
         _priming = true;
         try
@@ -142,8 +170,10 @@ public sealed class PanelWindow : Window
             // A click that came in meanwhile opened it for real: leave it open.
             if (!_shownByClick)
             {
+                _view.AllowCamera = false;
                 _view.IsLive = false;
                 Hide();
+                ScheduleIdleRelease();
             }
         }
     }
@@ -184,6 +214,8 @@ public sealed class PanelWindow : Window
     public void Quit()
     {
         _quitting = true;
+        _idleRelease.Stop();
+        _view.AllowCamera = false;
         AppTheme.Changed -= OnThemeChanged;
         _view.Dispose();
         Close();
@@ -271,12 +303,12 @@ public sealed class PanelWindow : Window
 
     private void SchedulePlace()
     {
-        if (!IsVisible || _placing || _placePending) return;
+        if (!IsVisible || _placing || _placePending || _priming) return;
         _placePending = true;
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
             _placePending = false;
-            if (IsVisible) Place(moveToMonitor: false, force: false);
+            if (IsVisible && !_priming) Place(moveToMonitor: false, force: false);
         });
     }
 
@@ -284,7 +316,7 @@ public sealed class PanelWindow : Window
     /// against the taskbar, centred on the tray icon where the click came from the taskbar, else in the corner.</summary>
     private void Place(bool moveToMonitor, bool force)
     {
-        if (_hwnd == 0 || _placing) return;
+        if (_hwnd == 0 || _placing || (_priming && !force)) return;
         _placing = true;
         try
         {

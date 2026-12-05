@@ -264,7 +264,7 @@ public sealed class PrinterConnection : IDisposable
 
     private void PublishStatus()
     {
-        var status = ReportParser.Status(_document, HmsCatalog.Shared, _config?.Serial);
+        var status = ReportParser.Status(_document, () => HmsCatalog.Shared, _config?.Serial);
         status.UpdatedAt = _now();
         if (_lastStatus is { } last)
         {

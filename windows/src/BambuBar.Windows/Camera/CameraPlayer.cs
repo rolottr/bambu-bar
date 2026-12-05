@@ -148,7 +148,7 @@ public sealed class CameraPlayer : Border, ICameraViewer
         ShowState();
     }
 
-    /// <summary>In a shown, unminimized window, visible, and inside every scroll viewer around it.</summary>
+    /// <summary>In a shown, unminimized, on-screen window, visible, and inside every scroll viewer around it.</summary>
     public bool IsOnScreen
     {
         get
@@ -156,6 +156,8 @@ public sealed class CameraPlayer : Border, ICameraViewer
             if (ForceOnScreen) return _feed is not null && !_sessionLocked;
             if (!_loaded || _sessionLocked || !IsVisible || ActualWidth < 1 || ActualHeight < 1) return false;
             if (_window is not { IsVisible: true } window || window.WindowState == WindowState.Minimized) return false;
+            // Off-screen priming windows (e.g., Left = Top = -32000) are not visible to the user and must never stream.
+            if (!IsWindowOnScreen(window)) return false;
             foreach (var scroller in _scrollers)
             {
                 try
@@ -170,6 +172,19 @@ public sealed class CameraPlayer : Border, ICameraViewer
             }
             return true;
         }
+    }
+
+    private static bool IsWindowOnScreen(Window window)
+    {
+        if (window.WindowState == WindowState.Maximized) return true;
+        var width = window.ActualWidth > 0 ? window.ActualWidth : window.Width;
+        var height = window.ActualHeight > 0 ? window.ActualHeight : window.Height;
+        if (!double.IsFinite(window.Left) || !double.IsFinite(window.Top) || !double.IsFinite(width) || !double.IsFinite(height))
+            return false;
+        var screen = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop,
+            SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
+        return width > 0 && height > 0 && screen.Width > 0 && screen.Height > 0
+            && new Rect(window.Left, window.Top, width, height).IntersectsWith(screen);
     }
 
     private void OnLoaded()

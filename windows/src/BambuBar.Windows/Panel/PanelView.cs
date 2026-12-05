@@ -37,6 +37,8 @@ internal sealed class PanelContext
     public Action? Relayout { get; init; }
     /// <summary>Hides the panel (the header's hide button); null where there's nothing to hide (previews).</summary>
     public Action? Hide { get; init; }
+    /// <summary>False while the panel is hidden or priming off screen so the camera never connects before a user open.</summary>
+    public Func<bool>? AllowCamera { get; init; }
 
     public Brush Brush(string key) => (Brush?)Theme[key] ?? Brushes.Gray;
 
@@ -95,6 +97,7 @@ public sealed class PanelView : Border, IDisposable
     private FooterSection _footer = null!;
     private bool _pending;
     private bool _live;
+    private bool _allowCamera = true;
     private bool _transparent;
 
     public PanelView(PrinterStore store, AppSettings settings, ThemeVariant variant, bool animate)
@@ -141,6 +144,21 @@ public sealed class PanelView : Border, IDisposable
         get => _transparent;
         set { _transparent = value; PaintBackground(); }
     }
+
+    /// <summary>Whether the camera preview may attach to its feed (false while priming off screen or hidden).</summary>
+    public bool AllowCamera
+    {
+        get => _allowCamera;
+        set
+        {
+            if (_allowCamera == value) return;
+            _allowCamera = value;
+            if (!value) _camera?.Update(false);
+        }
+    }
+
+    /// <summary>Releases heavy resources held while hidden (the 3D viewport).</summary>
+    public void ReleaseHiddenResources() => _job?.ReleaseViewport();
 
     /// <summary>On screen: follow the store. Off screen the panel sleeps, like the Mac's MenuPanelHost.</summary>
     public bool IsLive
@@ -214,6 +232,7 @@ public sealed class PanelView : Border, IDisposable
                 Refresh();
             },
             Relayout = () => ContentChanged?.Invoke(),
+            AllowCamera = () => _allowCamera,
         };
         _header = new HeaderSection(_ctx);
         _setup = new SetupSection(_ctx);

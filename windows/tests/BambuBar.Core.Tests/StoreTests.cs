@@ -335,6 +335,22 @@ public sealed class StoreTests : IDisposable
     }
 
     [Fact]
+    public void RefreshWidgetsForcesSnapshotAndReloadEvenWhenStateUnchanged()
+    {
+        var store = Store();
+        On(() => store.Connect(Printer("22E00A000000001", "Workshop"), "1"));
+        var session = On(() => store.Session("22E00A000000001")!);
+        On(() =>
+        {
+            session.ShowStatus(Printing(40));
+            _recorder.Writes.Clear();
+            store.RefreshWidgets();
+        });
+        var reloaded = Assert.Single(_recorder.Writes, w => w.Reload);
+        Assert.Equal("Workshop", Assert.Single(reloaded.Fleet.Printers).PrinterName);
+    }
+
+    [Fact]
     public void DemoFleetRunsWithoutSavingAnything()
     {
         var store = Store("--demo", "printing", "--fleet");

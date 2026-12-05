@@ -81,6 +81,13 @@ internal sealed class PrinterScene
     private static readonly Dictionary<PrinterShape, Gltf?> Models = [];
     private static readonly Dictionary<(PrinterShape, int, int), MeshGeometry3D> Geometry = [];
 
+    /// <summary>Drops parsed glTF models and cached mesh geometries when no 3D view is alive.</summary>
+    public static void ClearCaches()
+    {
+        lock (Models) Models.Clear();
+        lock (Geometry) Geometry.Clear();
+    }
+
     /// <summary>The shape's glTF from <c>Assets\Printers</c>, read once; null (logged) when missing or unreadable.</summary>
     public static Gltf? Model(PrinterShape shape)
     {
@@ -237,7 +244,10 @@ internal sealed class PrinterScene
     private static MeshGeometry3D GeometryOf(PrinterShape shape, Gltf model, int mesh, int primitive)
     {
         var key = (shape, mesh, primitive);
-        if (Geometry.TryGetValue(key, out var cached)) return cached;
+        lock (Geometry)
+        {
+            if (Geometry.TryGetValue(key, out var cached)) return cached;
+        }
         var p = model.Meshes[mesh].Primitives[primitive];
         var geometry = new MeshGeometry3D
         {
@@ -247,8 +257,12 @@ internal sealed class PrinterScene
         if (p.Normals is not null) geometry.Normals = new Vector3Collection(p.Normals);
         else geometry.UpdateNormals();
         if (p.TexCoords is not null) geometry.TextureCoordinates = new Vector2Collection(p.TexCoords);
-        Geometry[key] = geometry;
-        return geometry;
+        lock (Geometry)
+        {
+            if (Geometry.TryGetValue(key, out var existing)) return existing;
+            Geometry[key] = geometry;
+            return geometry;
+        }
     }
 
     /// <summary>A PBR material lit by the studio dome as well as the lights.</summary>

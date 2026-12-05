@@ -153,8 +153,9 @@ internal sealed class IssueSection : PanelSection, IDisposable
 }
 
 /// <summary>The camera in the panel (the Mac's CameraPreview): a header that folds it away, with the pop-out button, and
-/// the picture at the panel's width. Folded, it's one line and nothing streams; it starts folded, so opening the panel
-/// doesn't reach for the printer's few camera connections until asked. Never shown for demo printers, as on the Mac.</summary>
+/// the picture at the panel's width. Unfolded by default (matching macOS @AppStorage("cameraInMenuBar") = true),
+/// streaming only while the panel is genuinely open on screen; folded, it's one line and nothing streams. Never shown
+/// for demo printers, as on the Mac.</summary>
 internal sealed class CameraSection : PanelSection
 {
     private const string ExpandedKey = "cameraInMenuBar";
@@ -210,8 +211,9 @@ internal sealed class CameraSection : PanelSection
         _chevron.Angle = expanded ? 90 : 0;
         Ui.Tip(_header, expanded ? Loc.T("Hide the camera") : Loc.T("Show the camera"));
         _header.Expanded = expanded;
-        // Folded, the player goes: it's no longer one of the feed's viewers.
-        if (expanded && session is not null)
+        // Folded or not user-opened (e.g., off-screen priming/hidden): the player goes so nothing connects or loads FFmpeg.
+        var allowed = Ctx.AllowCamera?.Invoke() ?? true;
+        if (expanded && allowed && session is not null)
         {
             _player ??= new CameraPlayer(compact: true, cornerRadius: Metrics.Tile.TopLeft);
             _player.Session = session;

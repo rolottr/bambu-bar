@@ -6,8 +6,10 @@ using BambuBar.AppWindow;
 using BambuBar.CameraViews;
 using BambuBar.Core;
 using BambuBar.Core.App;
+using BambuBar.Core.Imaging;
 using BambuBar.Core.Licensing;
 using BambuBar.Core.Updates;
+using BambuBar.Model3D;
 using BambuBar.Notifications;
 using BambuBar.Platform;
 using BambuBar.Theme;
@@ -39,6 +41,8 @@ public partial class App : Application
     private INotifier _notifier = new NullNotifier();
     private MainWindow? _window;
     private string[] _arguments = [];
+    private System.Windows.Threading.DispatcherTimer? _releaseTimer;
+    private volatile bool _firewallChecksEnabled;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -76,6 +80,8 @@ public partial class App : Application
         strings.Use(language ?? "en");
 
         var install = AppContext.BaseDirectory;
+        var background = args.Contains("--background");
+        _firewallChecksEnabled = !background;
         INotifier notifier = _notifier;
         if (!ephemeral)
         {
@@ -91,18 +97,24 @@ public partial class App : Application
             Settings = _settings,
             History = new HistoryStore(ephemeral ? null : Path.Combine(folder, "history.json")),
             Secrets = ephemeral ? new MemorySecretStore() : new CredentialStore(),
-            // Written on a worker: the art's PNG and Rainmeter's reload would freeze the UI (QueuedWidgetSink).
-            Widgets = _widgets is null ? null : new QueuedWidgetSink(_widgets.State),
+            // Written on a worker only while at least one desktop widget exists: skips PNG composition when unused.
+            Widgets = _widgets is null ? null : new QueuedWidgetSink(_widgets.State, () => _widgets.HasWidgets),
             StartDiscoveryInBackground = true,
             Confirmer = new StopConfirmer(() => _panel),
             Notifier = notifier,
             Arguments = args,
         });
-        // Windows Firewall keeping the printers' announcements out (ledger §4 trap 5): the search then says so.
+        if (_widgets is not null)
+        {
+            var widgets = _widgets;
+            widgets.Changed += () => { if (widgets.HasWidgets) _store?.RefreshWidgets(); };
+        }
+        // Windows Firewall keeping the printers' announcements out (ledger §4 trap 5): checked once the user opens a
+        // window (or on interactive launch), avoiding COM firewall rule enumeration on silent --background boot.
         if (!ephemeral)
         {
-            Firewall.Prime();
-            _store.InboundBlocked = Firewall.InboundBlocked;
+            if (_firewallChecksEnabled) Firewall.Prime();
+            _store.InboundBlocked = () => _firewallChecksEnabled && Firewall.InboundBlocked();
         }
         // The camera windows keep their frames in the settings; a camera turned off or a printer forgotten closes its window.
         CameraWindow.Settings = _settings;
@@ -158,31 +170,42 @@ public partial class App : Application
         if (args.Any(IsLink)) Handle(args);
         else if (WidgetMenu.Requested(args) is not null)
             Dispatcher.InvokeAsync(() => Handle(args), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-        else if (!args.Contains("--background")) ShowWindow();
+        else if (!background) ShowWindow();
         // Demo runs open the panel too, so CI's desktop screenshot shows it in place over the taskbar.
         if (args.Contains("--demo") || args.Contains("--panel"))
             Dispatcher.InvokeAsync(TogglePanel, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-        // The first click on the tray icon shouldn't wait for files, Direct3D and the panel's views to be made.
-        _ = PanelWarmup.RunAsync(_store, () => EnsurePanel()?.PrimeAsync() ?? Task.CompletedTask, TimeSpan.FromSeconds(3));
+        // Silent sign-in (--background) stays lean in the tray: no Direct3D 11 device or off-screen panel until the
+        // user clicks the tray icon (the panel opens at once with its 2D drawing and fades 3D in). Trim startup LOH
+        // buffers once boot settles. Interactive launches still warm the panel ahead of the first tray click.
+        if (background) ReleaseMemorySoon(TimeSpan.FromSeconds(10));
+        else _ = PanelWarmup.RunAsync(_store, () => EnsurePanel()?.PrimeAsync() ?? Task.CompletedTask, TimeSpan.FromSeconds(3));
     }
 
     /// <summary>
-    /// After the window closes, its pages, pictures and 3D view are garbage, but .NET keeps the memory until a later
-    /// collection, and keeps the freed pages after it. Two seconds later, with nothing of the app on screen, one
-    /// compacting collection gives them back to Windows (tens of milliseconds, while nobody is looking; skipped if the
-    /// window or the panel is open again by then).
+    /// After the window closes, the hidden panel releases its idle 3D view, or a silent --background launch settles,
+    /// transient startup/UI allocations sit in .NET's heap until a later collection. Once nothing of the app is on
+    /// screen, release idle 3D/art caches and run one compacting collection to hand freed pages back to Windows.
     /// </summary>
-    private void ReleaseMemorySoon()
+    private void ReleaseMemorySoon(TimeSpan? delay = null)
     {
-        var timer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.ApplicationIdle) { Interval = TimeSpan.FromSeconds(2) };
-        timer.Tick += (_, _) =>
+        var wait = delay ?? TimeSpan.FromSeconds(2);
+        if (_releaseTimer is null)
         {
-            timer.Stop();
-            if (_window is not null || _panel?.IsVisible == true) return;
-            System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
-            GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-        };
-        timer.Start();
+            _releaseTimer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            _releaseTimer.Tick += (_, _) =>
+            {
+                _releaseTimer.Stop();
+                if (_window is not null || _panel?.IsVisible == true) return;
+                Renderer3D.ReleaseIfIdle();
+                PrinterArt.ClearCache();
+                ArtImage.ClearCache();
+                System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+                GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+            };
+        }
+        _releaseTimer.Stop();
+        _releaseTimer.Interval = wait;
+        _releaseTimer.Start();
     }
 
     private static bool IsLink(string arg) => arg.StartsWith("bambubar://", StringComparison.OrdinalIgnoreCase);
@@ -203,6 +226,7 @@ public partial class App : Application
             _panelView = view;
             ShowUpdateOffer();
             var panel = _panel = new PanelWindow(view);
+            panel.IdleReleased += () => ReleaseMemorySoon();
             // Every button that leads out of the panel opens the window at its page.
             view.Navigate += (destination, printer) =>
             {
@@ -279,6 +303,7 @@ public partial class App : Application
     private MainWindow? ShowWindow(AppPage? page = null)
     {
         if (_store is null || _settings is null) return null;
+        _firewallChecksEnabled = true;
         if (_window is null)
         {
             var window = new MainWindow(_store, _settings, new WindowServices
@@ -398,11 +423,13 @@ public partial class App : Application
     {
         // Each step on its own: one that fails is logged and the rest still let go (a crash on Quit helps nobody).
         CrashLog.Quitting = true;
+        _releaseTimer?.Stop();
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         SystemEvents.SessionSwitch -= OnSessionSwitch;
         CrashLog.Step("cameras", CameraWindow.CloseAll);
         CrashLog.Step("window", () => _window?.Close());
         CrashLog.Step("panel", () => _panel?.Quit());
+        CrashLog.Step("3d", Renderer3D.DisposeEffects);
         CrashLog.Step("updates", () => _updates?.Stop());
         CrashLog.Step("license", () => _license?.Stop());
         // The printers before the tray icon, which shows their state to the end.

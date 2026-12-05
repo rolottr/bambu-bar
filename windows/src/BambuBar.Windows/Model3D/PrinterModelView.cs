@@ -141,6 +141,29 @@ public sealed class PrinterModelView : Grid
         lock (Views) Views.Add(new WeakReference<PrinterModelView>(this));
     }
 
+    /// <summary>True while any <see cref="PrinterModelView"/> currently holds a live <see cref="Viewport3DX"/>.</summary>
+    internal static bool HasLiveViewports
+    {
+        get
+        {
+            lock (Views)
+            {
+                Views.RemoveAll(v => !v.TryGetTarget(out _));
+                foreach (var reference in Views)
+                    if (reference.TryGetTarget(out var view) && view._viewport is not null) return true;
+                return false;
+            }
+        }
+    }
+
+    /// <summary>Releases the Direct3D viewport while this view is off screen so an idle hidden panel doesn't hold
+    /// GPU render targets; the next time the view comes on screen it shows the drawing immediately and rebuilds 3D.</summary>
+    public void ReleaseViewport()
+    {
+        if (_viewport is null || IsOnScreen) return;
+        DropViewport();
+    }
+
     /// <summary>The 3D model is on screen (not the drawing).</summary>
     public bool IsLive => _ready;
 
@@ -154,9 +177,9 @@ public sealed class PrinterModelView : Grid
     {
         var shapeChanged = _state?.Shape != scene.Shape;
         var dimmedChanged = _state?.Dimmed != scene.Dimmed;
-        // The device and the model take a moment the first time: get them ready while nothing else is happening, so
-        // the view is quick when it first comes into sight.
-        if (shapeChanged && !Renderer3D.IsOff) Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => Warm(scene.Shape));
+        // Only warm Direct3D when this view is actually loaded and visible (hidden/background updates stay on 2D art).
+        if (shapeChanged && _loaded && IsVisible && !Renderer3D.IsOff)
+            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => Warm(scene.Shape));
         _state = scene;
         _animated = animated;
         if (!_ready) ArtImage.Show(_art, scene);
@@ -444,7 +467,11 @@ public sealed class PrinterModelView : Grid
         Renderer3D.TurnOff($"rendering failed: {e.Exception.GetType().Name}: {e.Exception.Message}");
     }
 
-    private void OnTurnedOff() => Dispatcher.BeginInvoke(ShowDrawing);
+    private void OnTurnedOff()
+    {
+        if (Dispatcher.CheckAccess()) ShowDrawing();
+        else Dispatcher.BeginInvoke(ShowDrawing);
+    }
 
     /// <summary>The drawing, for good (3D is off for the run).</summary>
     private void ShowDrawing()

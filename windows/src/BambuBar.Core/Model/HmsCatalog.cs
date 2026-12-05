@@ -38,6 +38,12 @@ public sealed class HmsCatalog
     /// <summary>The language whose texts this catalog shows ("en" when there's no file for the app's language).</summary>
     public string Language { get; }
 
+    /// <summary>True once either the localized or English table has been decompressed.</summary>
+    internal bool IsLoaded => _localized.IsValueCreated || _english.IsValueCreated;
+
+    /// <summary>True once the process-wide <see cref="Shared"/> catalog instance has been created.</summary>
+    internal static bool IsSharedCreated => SharedInstance.IsValueCreated;
+
     public HmsCatalog(string appLanguage)
     {
         Language = FileLanguage(appLanguage);

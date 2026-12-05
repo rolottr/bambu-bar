@@ -317,6 +317,9 @@ public static class ArtImage
     private const double Scale = 3;
     private static readonly Dictionary<string, BitmapSource?> Cache = [];
 
+    /// <summary>Drops cached rendered WPF bitmaps when no window or panel is visible.</summary>
+    public static void ClearCache() => Cache.Clear();
+
     public static BitmapSource? For(PrinterArt.Scene scene, double width, double height)
     {
         var key = string.Join('|', scene.Shape, scene.State, Math.Round(PrinterArt.ShownFraction(scene.State, scene.Progress), 2),

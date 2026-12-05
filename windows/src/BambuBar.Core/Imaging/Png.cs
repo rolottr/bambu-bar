@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.IO.Compression;
 
@@ -21,22 +22,40 @@ public static class Png
 {
     private static ReadOnlySpan<byte> Signature => [137, 80, 78, 71, 13, 10, 26, 10];
 
-    public static Rgba Read(string path) => Decode(File.ReadAllBytes(path));
-
-    public static Rgba Decode(byte[] data)
+    public static Rgba Read(string path)
     {
-        if (data.Length < 8 || !data.AsSpan(0, 8).SequenceEqual(Signature)) throw new InvalidDataException("Not a PNG");
-        int width = 0, height = 0, channels = 0;
-        using var idat = new MemoryStream();
-        var pos = 8;
-        while (pos + 12 <= data.Length)
+        using var stream = File.OpenRead(path);
+        var length = checked((int)stream.Length);
+        var buffer = ArrayPool<byte>.Shared.Rent(length);
+        try
         {
-            var length = (int)BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(pos));
-            var type = System.Text.Encoding.ASCII.GetString(data, pos + 4, 4);
-            var body = data.AsSpan(pos + 8, length);
-            switch (type)
+            stream.ReadExactly(buffer.AsSpan(0, length));
+            return Decode(buffer.AsSpan(0, length));
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    public static Rgba Decode(byte[] data) => Decode(data.AsSpan());
+
+    public static Rgba Decode(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 8 || !data[..8].SequenceEqual(Signature)) throw new InvalidDataException("Not a PNG");
+        int width = 0, height = 0, channels = 0;
+        var idatBuffer = ArrayPool<byte>.Shared.Rent(Math.Max(1, data.Length));
+        var idatLength = 0;
+        try
+        {
+            var pos = 8;
+            while (pos + 12 <= data.Length)
             {
-                case "IHDR":
+                var length = (int)BinaryPrimitives.ReadUInt32BigEndian(data[pos..]);
+                var type = data.Slice(pos + 4, 4);
+                var body = data.Slice(pos + 8, length);
+                if (type.SequenceEqual("IHDR"u8))
+                {
                     width = (int)BinaryPrimitives.ReadUInt32BigEndian(body);
                     height = (int)BinaryPrimitives.ReadUInt32BigEndian(body[4..]);
                     var depth = body[8];
@@ -45,46 +64,65 @@ public static class Png
                     if (depth != 8 || interlace != 0 || color is not (2 or 6))
                         throw new InvalidDataException($"Unsupported PNG (depth {depth}, colour type {color}, interlace {interlace})");
                     channels = color == 6 ? 4 : 3;
-                    break;
-                case "IDAT":
-                    idat.Write(body);
-                    break;
-                case "IEND":
+                }
+                else if (type.SequenceEqual("IDAT"u8))
+                {
+                    body.CopyTo(idatBuffer.AsSpan(idatLength));
+                    idatLength += length;
+                }
+                else if (type.SequenceEqual("IEND"u8))
+                {
                     pos = data.Length;
                     continue;
+                }
+                pos += 12 + length;
             }
-            pos += 12 + length;
-        }
-        if (width == 0 || channels == 0) throw new InvalidDataException("PNG without a header");
+            if (width == 0 || channels == 0) throw new InvalidDataException("PNG without a header");
 
-        idat.Position = 0;
-        using var inflate = new ZLibStream(idat, CompressionMode.Decompress);
-        var stride = width * channels;
-        var raw = new byte[(stride + 1) * height];
-        inflate.ReadExactly(raw);
-
-        var image = new Rgba(width, height);
-        var previous = new byte[stride];
-        var current = new byte[stride];
-        for (var y = 0; y < height; y++)
-        {
-            var filter = raw[y * (stride + 1)];
-            raw.AsSpan(y * (stride + 1) + 1, stride).CopyTo(current);
-            Unfilter(filter, current, previous, channels);
-            for (var x = 0; x < width; x++)
+            var stride = width * channels;
+            var rawLength = (stride + 1) * height;
+            var raw = ArrayPool<byte>.Shared.Rent(rawLength);
+            var previous = ArrayPool<byte>.Shared.Rent(stride);
+            var current = ArrayPool<byte>.Shared.Rent(stride);
+            try
             {
-                var o = image.Offset(x, y);
-                image.Pixels[o] = current[x * channels];
-                image.Pixels[o + 1] = current[x * channels + 1];
-                image.Pixels[o + 2] = current[x * channels + 2];
-                image.Pixels[o + 3] = channels == 4 ? current[x * channels + 3] : (byte)255;
+                using (var idat = new MemoryStream(idatBuffer, 0, idatLength, writable: false))
+                using (var inflate = new ZLibStream(idat, CompressionMode.Decompress))
+                    inflate.ReadExactly(raw.AsSpan(0, rawLength));
+
+                Array.Clear(previous, 0, stride);
+                var image = new Rgba(width, height);
+                for (var y = 0; y < height; y++)
+                {
+                    var filter = raw[y * (stride + 1)];
+                    raw.AsSpan(y * (stride + 1) + 1, stride).CopyTo(current);
+                    Unfilter(filter, current.AsSpan(0, stride), previous.AsSpan(0, stride), channels);
+                    for (var x = 0; x < width; x++)
+                    {
+                        var o = image.Offset(x, y);
+                        image.Pixels[o] = current[x * channels];
+                        image.Pixels[o + 1] = current[x * channels + 1];
+                        image.Pixels[o + 2] = current[x * channels + 2];
+                        image.Pixels[o + 3] = channels == 4 ? current[x * channels + 3] : (byte)255;
+                    }
+                    (previous, current) = (current, previous);
+                }
+                return image;
             }
-            (previous, current) = (current, previous);
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(raw);
+                ArrayPool<byte>.Shared.Return(previous);
+                ArrayPool<byte>.Shared.Return(current);
+            }
         }
-        return image;
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(idatBuffer);
+        }
     }
 
-    private static void Unfilter(byte filter, byte[] row, byte[] above, int bpp)
+    private static void Unfilter(byte filter, Span<byte> row, ReadOnlySpan<byte> above, int bpp)
     {
         for (var i = 0; i < row.Length; i++)
         {
