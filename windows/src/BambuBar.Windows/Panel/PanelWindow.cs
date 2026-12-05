@@ -316,7 +316,7 @@ public sealed class PanelWindow : Window
     /// against the taskbar, centred on the tray icon where the click came from the taskbar, else in the corner.</summary>
     private void Place(bool moveToMonitor, bool force)
     {
-        if (_hwnd == 0 || _placing || _priming) return;
+        if (_hwnd == 0 || _placing || (_priming && !force)) return;
         _placing = true;
         try
         {
