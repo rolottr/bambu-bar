@@ -152,6 +152,8 @@ final class PrinterStore {
     private let defaults = UserDefaults.standard
     private let discovery = PrinterDiscovery()
     private let notifier = Notifier()
+    private var issueCooldown = IssueNotificationCooldown()
+    private let now: () -> Date = Date.init
     /// The reload requests, and whether the widgets answered them.
     private var widgetReloads = WidgetReloadPolicy.Requests()
     /// The status each printer had when the widgets were last asked to reload: what they show, for printers without
@@ -218,6 +220,15 @@ final class PrinterStore {
         _cameraEnabled = defaults.bool(forKey: Keys.cameraEnabled)
         _menuBarSerial = defaults.string(forKey: Keys.menuBarPrinter)
         _selectedSerial = defaults.string(forKey: Keys.selected)
+        notifier.onIgnoreIssue = { [weak self] serial, code in
+            self?.ignore(code: code, for: serial)
+        }
+        notifier.onOpenIssue = { [weak self] serial, issueID in
+            self?.openIssueNotification(serial: serial, issueID: issueID)
+        }
+        notifier.onOpenDefault = {
+            MainWindow.show(.overview)
+        }
     }
 
     // MARK: - Lifecycle
@@ -472,6 +483,7 @@ final class PrinterStore {
     func unignore(_ id: String, for serial: String) {
         guard let session = session(serial) else { return }
         session.unignore(id)
+        issueCooldown.clear(serial: serial, issueID: id)
         saveConfigs()
         writeSnapshot(force: true)
     }
@@ -500,6 +512,7 @@ final class PrinterStore {
         session.stop()
         Keychain.removeAccessCode(for: serial)
         sessions.removeAll { $0.id == serial }
+        issueCooldown.clear(serial: serial)
         if selectedSerial == serial { selectedSerial = sessions.first?.id }
         if menuBarSerial == serial { menuBarSerial = nil }
         saveConfigs()
@@ -947,11 +960,35 @@ final class PrinterStore {
         if notify, let old, old.state == .printing || old.state == .preparing, new.state == .paused, notifyPaused {
             notifier.post(title: prefix + String(localized: "Print paused"), body: "\(name): \(new.detailText)", id: "pause.\(serial)")
         }
-        if notify, let old {
-            let fresh = new.issues.filter { issue in issue.severity <= .serious && !old.issues.contains { $0.id == issue.id } }
-            if let issue = fresh.first, notifyFailed || notifyPaused {
-                notifier.post(title: "\(session.config.name): \(issue.severity.title)", body: issue.message, id: "\(issue.id).\(serial)")
+        if notify, let old, notifyFailed || notifyPaused {
+            if let issue = issueCooldown.nextIssueToNotify(
+                serial: serial,
+                oldIssues: old.issues,
+                newIssues: new.issues,
+                now: now()
+            ) {
+                notifier.post(
+                    title: "\(session.config.name): \(issue.severity.title)",
+                    body: issue.message,
+                    id: "\(issue.id).\(serial)",
+                    issue: Notifier.IssuePayload(serial: serial, issueID: issue.id)
+                )
             }
+        }
+    }
+
+    private func openIssueNotification(serial: String, issueID: String) {
+        if let session = session(serial) {
+            select(serial)
+            let destination = IssueNotificationPolicy.tapDestination(issueID: issueID, activeIssues: session.status?.issues)
+            if destination == .overview {
+                Navigation.shared.addingPrinter = false
+                MainWindow.show(.overview)
+            } else {
+                MainWindow.show(.activity)
+            }
+        } else {
+            MainWindow.show(.activity)
         }
     }
 

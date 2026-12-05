@@ -31,6 +31,8 @@ public sealed class PrinterStore : Observable, IDisposable
         /// <summary>Opens the discovery sockets on a worker (the apps: 200–400 ms of the launch on a slow machine); what
         /// it finds still arrives on this store's thread. Off for tests, which expect it started on return.</summary>
         public bool StartDiscoveryInBackground { get; init; }
+        /// <summary>Clock for time-bounded policies (such as repeat-notification cooldown); defaults to <see cref="DateTimeOffset.UtcNow"/>.</summary>
+        public Func<DateTimeOffset>? Clock { get; init; }
     }
 
     public sealed record ToastMessage(string Message, bool IsError)
@@ -41,6 +43,8 @@ public sealed class PrinterStore : Observable, IDisposable
     private readonly Services _services;
     private readonly SynchronizationContext _context;
     private readonly Discovery _discovery;
+    private readonly IssueNotificationCooldown _issueCooldown = new();
+    private readonly Func<DateTimeOffset> _clock;
     private readonly ObservableCollection<PrinterSession> _sessions = [];
     private List<JobRecord> _history = [];
     private readonly List<DiscoveredPrinter> _discovered = [];
@@ -61,6 +65,7 @@ public sealed class PrinterStore : Observable, IDisposable
         _services = services;
         _context = SynchronizationContext.Current ?? throw new InvalidOperationException("PrinterStore needs a SynchronizationContext (the UI thread, or a SerialContext).");
         _discovery = new Discovery(services.DiscoveryPorts ?? Discovery.MockPorts(services.Arguments));
+        _clock = services.Clock ?? (() => DateTimeOffset.UtcNow);
         _insecureTls = services.Arguments.Contains("--insecure-tls");
         Sessions = new ReadOnlyObservableCollection<PrinterSession>(_sessions);
         var s = services.Settings;
@@ -502,6 +507,7 @@ public sealed class PrinterStore : Observable, IDisposable
     {
         if (Session(serial) is not { } session) return;
         session.Unignore(id);
+        _issueCooldown.Clear(serial, id);
         SaveConfigs();
         WriteSnapshot(force: true);
     }
@@ -522,6 +528,7 @@ public sealed class PrinterStore : Observable, IDisposable
         try { Secrets.RemoveAccessCode(serial); }
         catch (Exception e) when (IsStorageFailure(e)) { SaveFailed?.Invoke(e); }
         _sessions.Remove(session);
+        _issueCooldown.Clear(serial);
         if (SelectedSerial == serial) SelectedSerial = _sessions.FirstOrDefault()?.Id;
         if (MenuBarSerial == serial) MenuBarSerial = null;
         SaveConfigs();
@@ -895,10 +902,10 @@ public sealed class PrinterStore : Observable, IDisposable
         }
         if (notify && old is not null && old.State is JobState.Printing or JobState.Preparing && fresh.State == JobState.Paused && NotifyPaused)
             notifier.Post(prefix + Loc.T("Print paused"), $"{name}: {fresh.DetailText}", $"pause.{serial}");
-        if (notify && old is not null)
+        if (notify && old is not null && (NotifyFailed || NotifyPaused))
         {
-            var newIssue = fresh.Issues.FirstOrDefault(i => i.Severity <= IssueSeverity.Serious && !old.Issues.Exists(o => o.Id == i.Id));
-            if (newIssue is not null && (NotifyFailed || NotifyPaused))
+            var newIssue = _issueCooldown.NextIssueToNotify(serial, old.Issues, fresh.Issues, _clock());
+            if (newIssue is not null)
                 notifier.Post($"{session.Config.Name}: {newIssue.Severity.Title()}", newIssue.Message, $"{newIssue.Id}.{serial}");
         }
         if (historyChanged)

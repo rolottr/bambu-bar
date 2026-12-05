@@ -43,7 +43,46 @@ SERIAL_CASE = os.environ.get("SERIAL_CASE", "upper")
 if SERIAL_CASE not in ("upper", "lower", "mixed"):
     raise SystemExit(f"SERIAL_CASE must be upper, lower or mixed, not {SERIAL_CASE!r}")
 SPEED = float(os.environ.get("SPEED", "1"))  # >1 prints faster
-CERTS = "/tmp/fleet-certs"
+CERTS = os.environ.get("CERTS", "/tmp/fleet-certs")
+# Opt-in simulation of Bambu A1 transient HMS_0500_0500_0001_0031 flicker (bambulab/BambuStudio#13318).
+FLICKER_HMS_ENTRY = {"attr": 0x05000500, "code": 0x00010031}
+FLICKER_HMS_CODE = "HMS_0500_0500_0001_0031"
+
+
+def parse_bool(value):
+    return str(value or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def parse_hms_flicker_options(argv=None, env=None):
+    """Returns (interval, duration) in seconds when HMS flicker simulation is opted in, else None."""
+    env = os.environ if env is None else env
+    argv = sys.argv[1:] if argv is None else list(argv)
+    enabled = parse_bool(env.get("HMS_FLICKER", ""))
+    interval = int(env.get("HMS_FLICKER_INTERVAL", "20"))
+    duration = int(env.get("HMS_FLICKER_DURATION", "2"))
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        if arg == "--hms-flicker":
+            enabled = True
+            i += 1
+        elif arg == "--hms-flicker-interval" and i + 1 < len(argv):
+            enabled = True
+            interval = int(argv[i + 1])
+            i += 2
+        elif arg == "--hms-flicker-duration" and i + 1 < len(argv):
+            enabled = True
+            duration = int(argv[i + 1])
+            i += 2
+        else:
+            i += 1
+    if not enabled:
+        return None
+    if duration < 1:
+        raise SystemExit(f"HMS_FLICKER_DURATION must be >= 1, not {duration}")
+    if interval <= duration:
+        raise SystemExit(f"HMS_FLICKER_INTERVAL ({interval}) must be > HMS_FLICKER_DURATION ({duration})")
+    return (interval, duration)
 
 # What each model reports, so the fleet sends what the real printer sends and nothing it doesn't. Capabilities are
 # from Bambu Studio's resources/printers/<code>.json (support_chamber_temp_display, support_aux_fan,
@@ -216,7 +255,7 @@ def encode_ip(ip, key):
 
 
 class Printer:
-    def __init__(self, index, spec, samples, client):
+    def __init__(self, index, spec, samples, client, hms_flicker=None):
         name, code, state, job, progress, minutes, active, spools = spec[:8]
         self.name, self.code, self.job_minutes, self.spools = name, code, minutes, spools
         self.m = MODELS[code]
@@ -248,6 +287,9 @@ class Printer:
         base = sample["pushall"]["print"]
         self.report = self.make_report(base, job)
         self.finished_at = time.time() if state == "FINISH" else None
+        self.hms_flicker = hms_flicker  # (interval, duration) in seconds, or None
+        self.hms_flicker_active = False
+        self.hms_flicker_ticks = 0
 
     # Reports
 
@@ -565,6 +607,25 @@ class Printer:
             self.delta(fields)
         elif random.random() < 0.2:
             self.delta({"wifi_signal": f"-{random.randint(45, 70)}dBm"})
+        if self.hms_flicker:
+            self._tick_hms_flicker()
+
+    def _tick_hms_flicker(self):
+        """Flashes HMS_0500_0500_0001_0031 briefly on a repeating interval to reproduce transient A1 alert spam."""
+        interval, duration = self.hms_flicker
+        self.hms_flicker_ticks += 1
+        if self.hms_flicker_ticks < 2:
+            should_show = False
+        else:
+            phase = (self.hms_flicker_ticks - 2) % interval
+            should_show = phase < duration
+        if should_show == self.hms_flicker_active:
+            return
+        self.hms_flicker_active = should_show
+        with self.lock:
+            existing = [e for e in self.report.get("hms", []) if e != FLICKER_HMS_ENTRY]
+        updated = existing + ([dict(FLICKER_HMS_ENTRY)] if should_show else [])
+        self.delta({"hms": updated})
 
     def ssdp(self, count=0):
         """The announcement; with SERIAL_CASE its serial is lowercase (lower) or every other one is (mixed)."""
@@ -681,9 +742,13 @@ def dump(folder):
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == "--dump":
         return dump(sys.argv[2])
+    hms_flicker = parse_hms_flicker_options()
     samples = load_samples()
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="fleet")
-    printers = [Printer(i, spec, samples, client) for i, spec in enumerate(PRINTERS)]
+    printers = [
+        Printer(i, spec, samples, client, hms_flicker=hms_flicker if spec[1] == "N2S" else None)
+        for i, spec in enumerate(PRINTERS)
+    ]
     by_serial = {p.serial: p for p in printers}
     make_certs(printers)
     broker = start_broker(printers)
@@ -709,8 +774,12 @@ def main():
 
     print(f"Mock fleet: {len(printers)} printers, settings in {path}", flush=True)
     for p in printers:
+        flicker_note = (
+            f"  [flicker {FLICKER_HMS_CODE}: {p.hms_flicker[1]}s/{p.hms_flicker[0]}s]"
+            if p.hms_flicker else ""
+        )
         print(f"  {p.name:<17} {p.product:<10} {p.serial}  {PUBLISHED_HOST}:{p.port}  code {p.access_code}"
-              f"  {'offline' if p.offline else p.state.lower()}", flush=True)
+              f"  {'offline' if p.offline else p.state.lower()}{flicker_note}", flush=True)
 
     ssdp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM) if SSDP_TARGET else None
     tick = 0

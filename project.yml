@@ -147,6 +147,7 @@ targets:
       - path: Sources/BambuBar/Services/Keychain.swift
       - path: Sources/BambuBar/Services/LaunchContext.swift
       - path: Sources/BambuBar/Services/LoginItem.swift
+      - path: Sources/BambuBar/Services/Notifier.swift
       - path: Sources/BambuBar/Services/RelaunchTicketStore.swift
       - path: Sources/BambuBar/Services/SingleInstance.swift
       - path: Sources/BambuBar/Services/UpdateChecker.swift
@@ -159,6 +160,7 @@ targets:
       - path: Sources/BambuBar/Printer/SlicerImport.swift
       - path: Sources/BambuBar/Printer/Discovery.swift
       - path: Sources/BambuBar/Printer/PrinterConfig.swift
+      - path: Sources/BambuBar/App/IssueNotificationPolicy.swift
       - path: Sources/BambuBar/App/WidgetReloadPolicy.swift
       - path: Sources/BambuBar/App/WidgetReloadPolicy+Phase.swift
       - path: Sources/BambuBar/Printer/PrinterConnection.swift

@@ -20,6 +20,7 @@ public sealed class StoreTests : IDisposable
     private readonly SerialContext _context = new("StoreTests");
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "bambubar-tests-" + Guid.NewGuid());
     private readonly Recorder _recorder = new();
+    private DateTimeOffset _now = new(2026, 12, 5, 12, 0, 0, TimeSpan.Zero);
     private PrinterStore? _store;
 
     public void Dispose()
@@ -40,6 +41,7 @@ public sealed class StoreTests : IDisposable
             Widgets = _recorder,
             Arguments = args,
             DiscoveryPorts = [],
+            Clock = () => _now,
         });
         return _store;
     });
@@ -401,6 +403,162 @@ public sealed class StoreTests : IDisposable
     [Fact]
     public void NaturalOrder() =>
         Assert.Equal(["P2S 2", "p2s 10", "X1C"], new[] { "X1C", "p2s 10", "P2S 2" }.Order(NaturalComparer.Instance));
+
+    [Fact]
+    public void FlickeringHmsIssueNotifiesOnceWithinSixHoursWhileActivityRecordsEveryFlash()
+    {
+        const string serial = "039F00000000008";
+        const string code = "HMS_0500_0500_0001_0031";
+        var store = Store();
+        On(() => store.Connect(new PrinterConfig { Host = "127.0.0.1:1", Serial = serial, Name = "A1 Desk", ModelCode = "N2S" }, "12345678"));
+        var session = On(() => store.Session(serial)!);
+
+        var clear = new PrinterStatus { State = JobState.Finished, JobName = "Desk Organizer", Progress = 100 };
+        var flicker = new PrinterStatus
+        {
+            State = JobState.Finished,
+            JobName = "Desk Organizer",
+            Progress = 100,
+            Issues = [new PrinterIssue { Id = code, Severity = IssueSeverity.Fatal, Message = "Studio / Suite is not compatible with this device." }],
+        };
+
+        // Baseline without issue.
+        On(() => session.ShowStatus(clear));
+        Assert.Empty(_recorder.Posts);
+
+        // Flash 1 at t=0 -> notifies once, shows active banner, logs to Activity.
+        On(() => session.ShowStatus(flicker));
+        Assert.Single(On(() => session.Status!.Issues));
+        Assert.Single(_recorder.Posts);
+
+        // Clears after 2s, flashes again at 20s and 40s -> throttled within 6h, but Activity and banner still record every flash.
+        for (var i = 0; i < 3; i++)
+        {
+            _now = _now.AddSeconds(2);
+            On(() => session.ShowStatus(clear));
+            Assert.Empty(On(() => session.Status!.Issues));
+
+            _now = _now.AddSeconds(18);
+            On(() => session.ShowStatus(flicker));
+            Assert.Single(On(() => session.Status!.Issues));
+        }
+
+        // Still only 1 OS notification total despite 4 flashes.
+        Assert.Single(_recorder.Posts);
+        var issueEntries = On(() => store.Activity.Entries.Where(e => e.Category == ActivityLog.Category.Issue).ToList());
+        Assert.Equal(4, issueEntries.Count(e => e.Summary.StartsWith($"{code}:", StringComparison.Ordinal)));
+        Assert.Equal(3, issueEntries.Count(e => e.Summary == $"Cleared {code}"));
+
+        // At 5h 59m 59s after first flash, still throttled.
+        _now = new DateTimeOffset(2026, 12, 5, 17, 59, 58, TimeSpan.Zero);
+        On(() => session.ShowStatus(clear));
+        _now = new DateTimeOffset(2026, 12, 5, 17, 59, 59, TimeSpan.Zero);
+        On(() => session.ShowStatus(flicker));
+        Assert.Single(_recorder.Posts);
+
+        // At exactly 6h 00m 00s after first flash, recurring unignored issue may notify once again.
+        On(() => session.ShowStatus(clear));
+        _now = new DateTimeOffset(2026, 12, 5, 18, 0, 0, TimeSpan.Zero);
+        On(() => session.ShowStatus(flicker));
+        Assert.Equal(2, _recorder.Posts.Count);
+    }
+
+    [Fact]
+    public void CooledDownFlickerNeverShadowsNewRealFaultAndScopesByPrinterAndCode()
+    {
+        const string a1Serial = "039F00000000008";
+        const string p2sSerial = "22E00A000000001";
+        const string flickerCode = "HMS_0500_0500_0001_0031";
+        const string filamentCode = "HMS_0700_2300_0002_0001";
+        var store = Store();
+        On(() =>
+        {
+            store.Connect(new PrinterConfig { Host = "127.0.0.1:1", Serial = a1Serial, Name = "A1 Desk", ModelCode = "N2S" }, "1");
+            store.Connect(new PrinterConfig { Host = "127.0.0.1:1", Serial = p2sSerial, Name = "P2S Shop", ModelCode = "N7" }, "2");
+        });
+        var a1 = On(() => store.Session(a1Serial)!);
+        var p2s = On(() => store.Session(p2sSerial)!);
+
+        var flickerIssue = new PrinterIssue { Id = flickerCode, Severity = IssueSeverity.Fatal, Message = "Incompatible Studio" };
+        var filamentIssue = new PrinterIssue { Id = filamentCode, Severity = IssueSeverity.Serious, Message = "Out of filament" };
+
+        On(() => a1.ShowStatus(Printing(10)));
+        On(() => p2s.ShowStatus(Printing(10)));
+
+        // Flash 1 on A1 puts HMS_0500_0500_0001_0031 on cooldown for A1.
+        var a1Flicker = Printing(11);
+        a1Flicker.Issues = [flickerIssue];
+        On(() => a1.ShowStatus(a1Flicker));
+        Assert.Single(_recorder.Posts);
+
+        // Clear on A1.
+        _now = _now.AddSeconds(2);
+        On(() => a1.ShowStatus(Printing(12)));
+
+        // Both the cooled-down fatal flicker AND a brand-new serious filament fault arrive in the same report.
+        // Cooled-down issue is first by severity, so it MUST be filtered out before picking first.
+        _now = _now.AddSeconds(18);
+        var combined = Printing(13);
+        combined.Issues = [flickerIssue, filamentIssue];
+        On(() => a1.ShowStatus(combined));
+        Assert.Equal(2, _recorder.Posts.Count);
+        Assert.Contains(_recorder.Posts, p => p.Id == $"{filamentCode}.{a1Serial}");
+
+        // Same flickering code on a different printer (P2S) notifies immediately.
+        var p2sFlicker = Printing(11);
+        p2sFlicker.Issues = [flickerIssue];
+        On(() => p2s.ShowStatus(p2sFlicker));
+        Assert.Equal(3, _recorder.Posts.Count);
+        Assert.Contains(_recorder.Posts, p => p.Id == $"{flickerCode}.{p2sSerial}");
+    }
+
+    [Fact]
+    public void CooldownClearsOnUnignoreAndForgetAndNeverStampsWhenNotificationsDisabled()
+    {
+        const string serial = "039F00000000008";
+        const string code = "HMS_0500_0500_0001_0031";
+        var store = Store();
+        On(() =>
+        {
+            store.NotifyFailed = false;
+            store.NotifyPaused = false;
+            store.Connect(new PrinterConfig { Host = "127.0.0.1:1", Serial = serial, Name = "A1 Desk", ModelCode = "N2S" }, "1");
+        });
+        var session = On(() => store.Session(serial)!);
+        var issue = new PrinterIssue { Id = code, Severity = IssueSeverity.Fatal, Message = "Incompatible Studio" };
+        var withIssue = Printing(20);
+        withIssue.Issues = [issue];
+
+        // Notifications disabled: flash does not post and does NOT stamp cooldown.
+        On(() => session.ShowStatus(Printing(19)));
+        On(() => session.ShowStatus(withIssue));
+        Assert.Empty(_recorder.Posts);
+        On(() => session.ShowStatus(Printing(21)));
+
+        // Re-enable notifications: next flash notifies right away.
+        On(() => store.NotifyFailed = true);
+        _now = _now.AddSeconds(20);
+        On(() => session.ShowStatus(withIssue));
+        Assert.Single(_recorder.Posts);
+        On(() => session.ShowStatus(Printing(22)));
+
+        // Ignore then Unignore (even via alternate format) clears the cooldown so next flash notifies immediately.
+        Assert.True(On(() => store.IgnoreCode(serial, code)));
+        On(() => store.Unignore("0500-0500-0001-0031", serial));
+        _now = _now.AddSeconds(20);
+        On(() => session.ShowStatus(withIssue));
+        Assert.Equal(2, _recorder.Posts.Count);
+        On(() => session.ShowStatus(Printing(23)));
+
+        // Forget clears all cooldown entries for that printer; re-adding it allows immediate notification.
+        On(() => store.Forget(serial));
+        On(() => store.Connect(new PrinterConfig { Host = "127.0.0.1:1", Serial = serial, Name = "A1 Desk", ModelCode = "N2S" }, "1"));
+        session = On(() => store.Session(serial)!);
+        On(() => session.ShowStatus(Printing(24)));
+        _now = _now.AddSeconds(20);
+        On(() => session.ShowStatus(withIssue));
+        Assert.Equal(3, _recorder.Posts.Count);
+    }
 }
 
 public sealed class DemoConnectionScenes : IDisposable
