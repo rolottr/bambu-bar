@@ -91,6 +91,63 @@ public partial class CatalogTests
     }
 
     [Fact]
+    public void ReportParserDefersHmsCatalogUntilAnIssueNeedsText()
+    {
+        var catalog = new HmsCatalog("en");
+        Assert.False(catalog.IsLoaded);
+
+        var clean = new BambuBar.Core.Protocol.ReportDocument();
+        clean.Apply(new Dictionary<string, object?>
+        {
+            ["print"] = new Dictionary<string, object?>
+            {
+                ["msg"] = 0L,
+                ["gcode_state"] = "IDLE",
+                ["hms"] = new List<object?>(),
+                ["print_error"] = 0L,
+            },
+        });
+        var factoryCalls = 0;
+        var idleStatus = BambuBar.Core.Protocol.ReportParser.Status(clean, () => { factoryCalls++; return catalog; }, "22E00A000000001");
+        Assert.Equal(0, factoryCalls);
+        Assert.False(catalog.IsLoaded);
+        Assert.Empty(idleStatus.Issues);
+
+        // User-canceled print error (0300_400C) is skipped before touching HMS.
+        var canceled = new BambuBar.Core.Protocol.ReportDocument();
+        canceled.Apply(new Dictionary<string, object?>
+        {
+            ["print"] = new Dictionary<string, object?>
+            {
+                ["msg"] = 0L,
+                ["gcode_state"] = "FAILED",
+                ["print_error"] = (long)0x0300400C,
+            },
+        });
+        var canceledStatus = BambuBar.Core.Protocol.ReportParser.Status(canceled, () => { factoryCalls++; return catalog; }, "22E00A000000001");
+        Assert.Equal(0, factoryCalls);
+        Assert.False(catalog.IsLoaded);
+        Assert.True(canceledStatus.Canceled);
+        Assert.Empty(canceledStatus.Issues);
+
+        // A real print error resolves and loads the catalog on demand.
+        var fault = new BambuBar.Core.Protocol.ReportDocument();
+        fault.Apply(new Dictionary<string, object?>
+        {
+            ["print"] = new Dictionary<string, object?>
+            {
+                ["msg"] = 0L,
+                ["gcode_state"] = "FAILED",
+                ["print_error"] = (long)0x03004006,
+            },
+        });
+        var faultStatus = BambuBar.Core.Protocol.ReportParser.Status(fault, () => { factoryCalls++; return catalog; }, "22E00A000000001");
+        Assert.Equal(1, factoryCalls);
+        Assert.True(catalog.IsLoaded);
+        Assert.Single(faultStatus.Issues);
+    }
+
+    [Fact]
     public void FilamentPresetsAndColourNames()
     {
         Assert.Equal(("Bambu Lab", "PLA Basic"), FilamentCatalog.Preset("gfa00"));

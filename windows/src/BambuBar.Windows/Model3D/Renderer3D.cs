@@ -141,6 +141,56 @@ public static class Renderer3D
         Status = "off: " + reason;
         Write($"3D off, showing the drawing: {reason}");
         TurnedOff?.Invoke();
+        // Views on the UI thread detach synchronously in OnTurnedOff; dispose once no view holds the manager.
+        if (!PrinterModelView.HasLiveViewports)
+        {
+            DisposeEffects();
+            PrinterScene.ClearCaches();
+        }
+        else if (Application.Current?.Dispatcher is { } dispatcher)
+        {
+            dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+            {
+                if (!PrinterModelView.HasLiveViewports)
+                {
+                    DisposeEffects();
+                    PrinterScene.ClearCaches();
+                }
+            });
+        }
+    }
+
+    /// <summary>Releases the shared Direct3D device and cached 3D geometry while no 3D view is alive so an idle
+    /// tray app doesn't hold GPU driver working set; the next view recreates them on demand.</summary>
+    public static void ReleaseIfIdle()
+    {
+        if (PrinterModelView.HasLiveViewports) return;
+        if (_effects is not null)
+        {
+            DisposeEffects();
+            if (_offReason is null)
+            {
+                _tried = false;
+                Status = "not started";
+            }
+        }
+        PrinterScene.ClearCaches();
+    }
+
+    /// <summary>Disposes the shared Direct3D 11 effects manager if created.</summary>
+    public static void DisposeEffects()
+    {
+        var effects = _effects;
+        _effects = null;
+        if (effects is null) return;
+        try
+        {
+            effects.Dispose();
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            Write($"Disposing Direct3D 11: {e.GetType().Name}: {e.Message}");
+        }
     }
 
     public static void Write(string line)

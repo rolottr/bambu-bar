@@ -1,4 +1,6 @@
+using System.Collections;
 using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 
 namespace BambuBar.Platform;
@@ -70,34 +72,67 @@ public static class Firewall
     {
         if (!OperatingSystem.IsWindows() || Environment.ProcessPath is not { } exe) return false;
         object? policy = null;
+        object? rulesObject = null;
         try
         {
             if (Type.GetTypeFromProgID("HNetCfg.FwPolicy2", throwOnError: false) is not { } type) return false;
             policy = Activator.CreateInstance(type);
             if (policy is null) return false;
-            dynamic fw = policy;
-            int current = fw.CurrentProfileTypes;
+            var current = Convert.ToInt32(Get(policy, "CurrentProfileTypes"));
             var profiles = new[] { ProfileDomain, ProfilePrivate, ProfilePublic }.Where(p => (current & p) != 0).ToList();
             if (profiles.Count == 0) return false;
-            var guarded = profiles.Where(p => (bool)fw.FirewallEnabled[p]).ToList();
+            var guarded = profiles.Where(p => Convert.ToBoolean(Get(policy, "FirewallEnabled", p))).ToList();
             if (guarded.Count == 0) return false;
-            if (guarded.Any(p => (bool)fw.BlockAllInboundTraffic[p])) return true;
+            if (guarded.Any(p => Convert.ToBoolean(Get(policy, "BlockAllInboundTraffic", p)))) return true;
 
             var self = Normalize(exe);
             var allowed = 0;
-            List<Rule> rules = Rules(fw.Rules);
-            foreach (var rule in rules)
+            rulesObject = Get(policy, "Rules");
+            if (rulesObject is IEnumerable enumerable)
             {
-                if (rule.Direction != DirectionIn || !rule.Enabled) continue;
-                if (rule.Protocol is not (ProtocolUdp or ProtocolAny)) continue;
-                var mine = rule.Application is { } app && Normalize(app) == self;
-                var forPort = rule.Application is null && rule.Ports.Split(',').Any(p => Covers(p.Trim(), DiscoveryPort));
-                if (!mine && !forPort) continue;
-                if (mine && rule.Action == ActionBlock && guarded.Any(p => (rule.Profiles & p) != 0)) return true;
-                if (rule.Action == ActionAllow) allowed |= rule.Profiles;
+                var enumerator = enumerable.GetEnumerator();
+                try
+                {
+                    while (enumerator.MoveNext())
+                    {
+                        var item = enumerator.Current;
+                        if (item is null) continue;
+                        try
+                        {
+                            var direction = Convert.ToInt32(Get(item, "Direction"));
+                            var enabled = Convert.ToBoolean(Get(item, "Enabled"));
+                            if (direction != DirectionIn || !enabled) continue;
+                            var protocol = Convert.ToInt32(Get(item, "Protocol"));
+                            if (protocol is not (ProtocolUdp or ProtocolAny)) continue;
+                            var app = Get(item, "ApplicationName") as string;
+                            app = string.IsNullOrWhiteSpace(app) ? null : app;
+                            var ports = Get(item, "LocalPorts") as string ?? "*";
+                            var mine = app is not null && Normalize(app) == self;
+                            var forPort = app is null && ports.Split(',').Any(p => Covers(p.Trim(), DiscoveryPort));
+                            if (!mine && !forPort) continue;
+                            var action = Convert.ToInt32(Get(item, "Action"));
+                            var ruleProfiles = Convert.ToInt32(Get(item, "Profiles"));
+                            if (mine && action == ActionBlock && guarded.Any(p => (ruleProfiles & p) != 0)) return true;
+                            if (action == ActionAllow) allowed |= ruleProfiles;
+                        }
+                        catch (Exception)
+                        {
+                            // Skip a rule that can't be read.
+                        }
+                        finally
+                        {
+                            ReleaseCom(item);
+                        }
+                    }
+                }
+                finally
+                {
+                    if (enumerator is IDisposable disposable) disposable.Dispose();
+                    ReleaseCom(enumerator);
+                }
             }
             // Every active profile needs an allow rule, unless that profile lets inbound traffic in by default.
-            return guarded.Any(p => (allowed & p) == 0 && (int)fw.DefaultInboundAction[p] == ActionBlock);
+            return guarded.Any(p => (allowed & p) == 0 && Convert.ToInt32(Get(policy, "DefaultInboundAction", p)) == ActionBlock);
         }
         catch (Exception)
         {
@@ -106,31 +141,18 @@ public static class Firewall
         }
         finally
         {
-            if (policy is not null && OperatingSystem.IsWindows() && Marshal.IsComObject(policy)) Marshal.FinalReleaseComObject(policy);
+            ReleaseCom(rulesObject);
+            ReleaseCom(policy);
         }
     }
 
-    private sealed record Rule(int Direction, bool Enabled, int Protocol, string? Application, string Ports, int Action, int Profiles);
+    private static object? Get(object comObject, string property, params object[] args) =>
+        comObject.GetType().InvokeMember(property, BindingFlags.GetProperty, null, comObject, args.Length == 0 ? null : args);
 
-    /// <summary>The rules as plain values; a rule that can't be read is skipped.</summary>
-    private static List<Rule> Rules(dynamic rules)
+    private static void ReleaseCom(object? value)
     {
-        var list = new List<Rule>();
-        foreach (dynamic rule in rules)
-        {
-            try
-            {
-                string? app = rule.ApplicationName;
-                string? ports = rule.LocalPorts;
-                list.Add(new Rule((int)rule.Direction, (bool)rule.Enabled, (int)rule.Protocol, string.IsNullOrWhiteSpace(app) ? null : app,
-                    ports ?? "*", (int)rule.Action, (int)rule.Profiles));
-            }
-            catch (Exception)
-            {
-                // Skip it.
-            }
-        }
-        return list;
+        if (value is not null && OperatingSystem.IsWindows() && Marshal.IsComObject(value))
+            Marshal.FinalReleaseComObject(value);
     }
 
     private static string Normalize(string path)

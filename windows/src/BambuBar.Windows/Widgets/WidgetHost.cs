@@ -31,6 +31,7 @@ public sealed partial class WidgetHost : IDisposable
     private int _crashes;
     private DateTime _started;
     private bool _quitting;
+    private volatile bool _hasWidgets;
 
     /// <param name="installFolder">Where the installer put BambuBar.exe, <c>Rainmeter\</c> and <c>Skins\</c>.</param>
     public WidgetHost(string installFolder, string? root = null)
@@ -54,6 +55,9 @@ public sealed partial class WidgetHost : IDisposable
     private string IniPath => Path.Combine(_root, "Rainmeter.ini");
     private string BambuBarSkins => Path.Combine(SkinsFolder, "BambuBar");
     private string AppIncludePath => Path.Combine(BambuBarSkins, AppInclude);
+
+    /// <summary>True while at least one desktop widget is configured (cached so routine status reports don't touch the disk).</summary>
+    public bool HasWidgets => _hasWidgets;
 
     /// <summary>The widgets on the desktop, read from their stubs.</summary>
     public IReadOnlyList<Widget> Widgets
@@ -85,7 +89,8 @@ public sealed partial class WidgetHost : IDisposable
         SyncSkins();
         WriteSettings();
         Revive();
-        if (Widgets.Count > 0) _ = Launch();
+        _hasWidgets = Widgets.Count > 0;
+        if (_hasWidgets) _ = Launch();
         // No widgets, but ours left running from before: it goes.
         else if (Running() is { } stray)
         {
@@ -102,6 +107,7 @@ public sealed partial class WidgetHost : IDisposable
         var widget = new Widget($@"BambuBar\W{n}", size, serial);
         WriteStub(widget);
         WriteConfigSection(widget.Config, x, y);
+        _hasWidgets = true;
         // A Rainmeter we start reads Active=1 from Rainmeter.ini; one already running (ours, or adopted by Launch)
         // needs the bang. !ActivateConfig rescans the skins folder when it doesn't know the config yet.
         if (_process is { HasExited: false } || !Launch())
@@ -177,7 +183,8 @@ public sealed partial class WidgetHost : IDisposable
         Bang($"!DeactivateConfig \"{widget.Config}\"");
         try { Directory.Delete(Path.Combine(SkinsFolder, widget.Config), recursive: true); } catch (IOException) { }
         // No widgets left: Rainmeter would show its own tray icon with nothing loaded (§4.14), so it goes.
-        if (Widgets.Count == 0) Quit();
+        _hasWidgets = Widgets.Count > 0;
+        if (!_hasWidgets) Quit();
         Changed?.Invoke();
     }
 

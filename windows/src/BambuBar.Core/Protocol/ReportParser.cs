@@ -12,7 +12,12 @@ public static class ReportParser
 {
     /// <summary><paramref name="serial"/> picks the wiki pages for this printer model; issues link to the HMS index
     /// without it.</summary>
-    public static PrinterStatus Status(ReportDocument doc, HmsCatalog hms, string? serial = null)
+    public static PrinterStatus Status(ReportDocument doc, HmsCatalog hms, string? serial = null) =>
+        Status(doc, () => hms, serial);
+
+    /// <summary>Parses a report, resolving <paramref name="hms"/> only when an active HMS or print error code needs
+    /// text lookup so clean reports never trigger HMS catalog creation or decompression.</summary>
+    public static PrinterStatus Status(ReportDocument doc, Func<HmsCatalog> hms, string? serial = null)
     {
         var p = doc.Print;
         var s = new PrinterStatus { UpdatedAt = DateTimeOffset.Now };
@@ -342,17 +347,19 @@ public static class ReportParser
 
     // MARK: Issues
 
-    private static List<PrinterIssue> Issues(Obj p, HmsCatalog catalog, string? serial)
+    private static List<PrinterIssue> Issues(Obj p, Func<HmsCatalog> catalog, string? serial)
     {
         var out_ = new List<PrinterIssue>();
         var model = serial is { Length: >= 3 } ? serial[..3] : null;
+        HmsCatalog? resolved = null;
+        HmsCatalog Catalog() => resolved ??= catalog();
         foreach (var entry in Cast.DictArray(p.Get("hms")) ?? [])
         {
             if (Int(entry.Get("attr")) is not { } attr || Int(entry.Get("code")) is not { } code) continue;
             uint a = unchecked((uint)attr), c = unchecked((uint)code);
             if ((c & 0xFFFF) < 0x4000 && c >> 16 == 0) continue;
             var key = $"{a:X8}{c:X8}";
-            var text = catalog.HmsText(key, model);
+            var text = Catalog().HmsText(key, model);
             // Bambu lists some codes with no text on some models (the X2D's 0503_0000_0003_0027, sent while it runs);
             // its apps don't show them.
             if (text is "") continue;
@@ -369,22 +376,26 @@ public static class ReportParser
         {
             var e = unchecked((uint)error);
             var key = $"{e:X8}";
-            var text = catalog.ErrorText(key, model);
-            // 0300_400C and 0500_400E are the printer's echo of a user cancel, not a fault. Errors Bambu lists with no
-            // text are internal ones its apps don't show.
-            if (key is not ("0300400C" or "0500400E") && text is not "")
+            // 0300_400C and 0500_400E are the printer's echo of a user cancel, not a fault: skip before touching the
+            // HMS catalog so canceled prints never decompress it.
+            if (key is not ("0300400C" or "0500400E"))
             {
-                var pretty = $"{e >> 16:X4}_{e & 0xFFFF:X4}";
-                var level = (e & 0xF000) >> 12;
-                var severity = level == 0x4 ? IssueSeverity.Fatal : level == 0x8 ? IssueSeverity.Serious : IssueSeverity.Common;
-                if (!out_.Exists(i => i.Id.EndsWith(pretty, StringComparison.Ordinal)))
+                var text = Catalog().ErrorText(key, model);
+                // Errors Bambu lists with no text are internal ones its apps don't show.
+                if (text is not "")
                 {
-                    out_.Add(new PrinterIssue
+                    var pretty = $"{e >> 16:X4}_{e & 0xFFFF:X4}";
+                    var level = (e & 0xF000) >> 12;
+                    var severity = level == 0x4 ? IssueSeverity.Fatal : level == 0x8 ? IssueSeverity.Serious : IssueSeverity.Common;
+                    if (!out_.Exists(i => i.Id.EndsWith(pretty, StringComparison.Ordinal)))
                     {
-                        Id = pretty, Severity = severity,
-                        Message = text ?? Loc.F("The printer reported error %@.", pretty),
-                        WikiUrl = HmsCatalog.WikiUrl(key, serial),
-                    });
+                        out_.Add(new PrinterIssue
+                        {
+                            Id = pretty, Severity = severity,
+                            Message = text ?? Loc.F("The printer reported error %@.", pretty),
+                            WikiUrl = HmsCatalog.WikiUrl(key, serial),
+                        });
+                    }
                 }
             }
         }

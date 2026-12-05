@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+using System.Buffers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -35,40 +35,94 @@ public static class PrinterArt
 
     private sealed record Box(double X, double Y, double W, double H);
 
-    private sealed class RenderSet
+    internal const int MaxCachedSets = 2;
+
+    private sealed class RenderSet(string name, Box partBox, Box? modelBox, bool hasBare, int spoolCount)
     {
-        public required Rgba Body, Dark, Part;
-        public Rgba? Bare, BareDark, Sheen;
-        public required List<Rgba> Spools;
-        public required Box PartBox;
-        public Box? ModelBox;
-        public int Width => Body.Width;
-        public int Height => Body.Height;
+        private readonly Lock _gate = new();
+        private readonly Dictionary<string, Rgba?> _layers = new(StringComparer.Ordinal);
+
+        public Box PartBox { get; } = partBox;
+        public Box? ModelBox { get; } = modelBox;
+        public bool HasBare { get; } = hasBare;
+        public int SpoolCount { get; } = spoolCount;
+
+        public Rgba? Layer(string suffix)
+        {
+            lock (_gate)
+            {
+                if (_layers.TryGetValue(suffix, out var cached)) return cached;
+            }
+            var path = Assets.PathOf("Printers", $"{name}-{suffix}.png");
+            var loaded = File.Exists(path) ? Png.Read(path) : null;
+            lock (_gate)
+            {
+                _layers.TryAdd(suffix, loaded);
+                return _layers[suffix];
+            }
+        }
     }
 
-    private static readonly ConcurrentDictionary<string, RenderSet?> Sets = new();
+    private static readonly Lock CacheGate = new();
+    private static readonly LinkedList<(string Name, RenderSet? Set)> Sets = [];
 
-    private static RenderSet? Load(string name) => Sets.GetOrAdd(name, n =>
+    /// <summary>Number of printer layer sets currently held in memory.</summary>
+    internal static int CachedSetCount
     {
-        Rgba? Image(string suffix)
+        get { lock (CacheGate) return Sets.Count; }
+    }
+
+    /// <summary>Drops cached decoded PNG layers so an idle app gives their memory back.</summary>
+    public static void ClearCache()
+    {
+        lock (CacheGate) Sets.Clear();
+    }
+
+    private static RenderSet? Load(string name)
+    {
+        lock (CacheGate)
         {
-            var path = Assets.PathOf("Printers", $"{n}-{suffix}.png");
-            return File.Exists(path) ? Png.Read(path) : null;
+            for (var node = Sets.First; node is not null; node = node.Next)
+            {
+                if (node.Value.Name != name) continue;
+                if (node != Sets.First)
+                {
+                    Sets.Remove(node);
+                    Sets.AddFirst(node);
+                }
+                return node.Value.Set;
+            }
         }
-        var json = Assets.PathOf("Printers", $"{n}.json");
-        if (Image("body") is not { } body || Image("dark") is not { } dark || Image("part") is not { } part || !File.Exists(json)) return null;
-        using var doc = JsonDocument.Parse(File.ReadAllBytes(json));
-        static Box BoxOf(JsonElement e) => new(e.GetProperty("x").GetDouble(), e.GetProperty("y").GetDouble(),
-            e.GetProperty("w").GetDouble(), e.GetProperty("h").GetDouble());
-        return new RenderSet
+
+        static bool Exists(string n, string suffix) => File.Exists(Assets.PathOf("Printers", $"{n}-{suffix}.png"));
+        var json = Assets.PathOf("Printers", $"{name}.json");
+        RenderSet? created = null;
+        if (Exists(name, "body") && Exists(name, "dark") && Exists(name, "part") && File.Exists(json))
         {
-            Body = body, Dark = dark, Part = part, Bare = Image("bare"), BareDark = Image("baredark"), Sheen = Image("sheen"),
-            // Four AMS spools, or the H3C's nine.
-            Spools = Enumerable.Range(0, 9).Select(i => Image($"spool{i}")).OfType<Rgba>().ToList(),
-            PartBox = BoxOf(doc.RootElement.GetProperty("part")),
-            ModelBox = doc.RootElement.TryGetProperty("model", out var model) ? BoxOf(model) : null,
-        };
-    });
+            using var doc = JsonDocument.Parse(File.ReadAllBytes(json));
+            static Box BoxOf(JsonElement e) => new(e.GetProperty("x").GetDouble(), e.GetProperty("y").GetDouble(),
+                e.GetProperty("w").GetDouble(), e.GetProperty("h").GetDouble());
+            var spools = 0;
+            while (spools < 9 && Exists(name, $"spool{spools}")) spools++;
+            created = new RenderSet(
+                name,
+                BoxOf(doc.RootElement.GetProperty("part")),
+                doc.RootElement.TryGetProperty("model", out var model) ? BoxOf(model) : null,
+                hasBare: Exists(name, "bare") && Exists(name, "baredark"),
+                spoolCount: spools);
+        }
+
+        lock (CacheGate)
+        {
+            for (var node = Sets.First; node is not null; node = node.Next)
+            {
+                if (node.Value.Name == name) return node.Value.Set;
+            }
+            Sets.AddFirst((name, created));
+            while (Sets.Count > MaxCachedSets) Sets.RemoveLast();
+            return created;
+        }
+    }
 
     /// <summary>How much of the print stands on the plate.</summary>
     public static double ShownFraction(JobState state, double progress) => state switch
@@ -84,30 +138,31 @@ public static class PrinterArt
     public static Rgba? Compose(Scene scene)
     {
         if (Load(scene.Shape.AssetName()) is not { } set) return null;
-        var canvas = new Canvas(set.Width, set.Height);
         var spools = scene.Spools.Select(Color).ToList();
+        var lit = scene.LightOn && !scene.Dimmed;
+        var body = spools.Count == 0 && set.HasBare
+            ? set.Layer(lit ? "bare" : "baredark")
+            : set.Layer(lit ? "body" : "dark");
+        if (body is null) return null;
 
+        using var canvas = new Canvas(body.Width, body.Height);
         if (scene.ContactShadow && set.ModelBox is { } box)
         {
             // Soft contact shadow where the printer meets the desk.
             canvas.Shadow(box.X - box.W * 0.025, box.Y + box.H - box.W * 0.11, box.W * 1.05, box.W * 0.16, box.W * 0.5);
         }
-        var lit = scene.LightOn && !scene.Dimmed;
-        var body = spools.Count == 0 && set.Bare is { } bare && set.BareDark is { } bareDark
-            ? lit ? bare : bareDark
-            : lit ? set.Body : set.Dark;
         canvas.Draw(body);
-        for (var i = 0; i < set.Spools.Count && i < spools.Count; i++)
+        for (var i = 0; i < set.SpoolCount && i < spools.Count; i++)
         {
-            if (spools[i] is { } color) canvas.DrawTinted(set.Spools[i], color);
+            if (spools[i] is { } color && set.Layer($"spool{i}") is { } spoolLayer) canvas.DrawTinted(spoolLayer, color);
         }
         var shown = ShownFraction(scene.State, scene.Progress);
-        if (shown > 0)
+        if (shown > 0 && set.Layer("part") is { } part)
         {
             var top = set.PartBox.Y + set.PartBox.H * (1 - shown);
-            canvas.DrawTinted(set.Part, Color(scene.Filament) ?? (Accent.R, Accent.G, Accent.B, 1), fromRow: top);
+            canvas.DrawTinted(part, Color(scene.Filament) ?? (Accent.R, Accent.G, Accent.B, 1), fromRow: top);
         }
-        if (set.Sheen is { } sheen) canvas.Draw(sheen, opacity: 0.85);
+        if (set.Layer("sheen") is { } sheen) canvas.Draw(sheen, opacity: 0.85);
         if (scene.Dimmed) canvas.Wash(saturation: 0.1, opacity: 0.55);
         return canvas.ToRgba();
     }
@@ -163,24 +218,44 @@ public static class PrinterArt
         return (r, g, b, Math.Max(a, 0.35));
     }
 
-    /// <summary>Premultiplied RGBA in 0–1, composited source-over.</summary>
-    private sealed class Canvas(int width, int height)
+    /// <summary>Premultiplied RGBA in 0–1, composited source-over. Backed by <see cref="ArrayPool{T}"/> so each
+    /// 480 × 576 composition doesn't allocate a 4.22 MB Large Object Heap array.</summary>
+    private sealed class Canvas : IDisposable
     {
-        private readonly float[] _p = new float[width * height * 4];
+        private readonly int _width;
+        private readonly int _height;
+        private readonly int _length;
+        private float[]? _p;
+
+        public Canvas(int width, int height)
+        {
+            _width = width;
+            _height = height;
+            _length = width * height * 4;
+            _p = ArrayPool<float>.Shared.Rent(_length);
+            Array.Clear(_p, 0, _length);
+        }
+
+        public void Dispose()
+        {
+            var buffer = Interlocked.Exchange(ref _p, null);
+            if (buffer is not null) ArrayPool<float>.Shared.Return(buffer);
+        }
 
         private void Over(int i, float r, float g, float b, float a)
         {
+            var p = _p!;
             var k = 1 - a;
-            _p[i] = r + _p[i] * k;
-            _p[i + 1] = g + _p[i + 1] * k;
-            _p[i + 2] = b + _p[i + 2] * k;
-            _p[i + 3] = a + _p[i + 3] * k;
+            p[i] = r + p[i] * k;
+            p[i + 1] = g + p[i + 1] * k;
+            p[i + 2] = b + p[i + 2] * k;
+            p[i + 3] = a + p[i + 3] * k;
         }
 
         public void Draw(Rgba image, double opacity = 1)
         {
             var px = image.Pixels;
-            for (int i = 0, n = width * height * 4; i < n; i += 4)
+            for (int i = 0; i < _length; i += 4)
             {
                 var a = px[i + 3] / 255f * (float)opacity;
                 if (a <= 0) continue;
@@ -196,12 +271,12 @@ public static class PrinterArt
             var px = image.Pixels;
             float cr = (float)color.R, cg = (float)color.G, cb = (float)color.B, ca = (float)color.A;
             var first = Math.Max(0, (int)Math.Floor(fromRow));
-            for (var y = first; y < height; y++)
+            for (var y = first; y < _height; y++)
             {
                 var coverage = y + 1 <= fromRow ? 0f : y < fromRow ? (float)(y + 1 - fromRow) : 1f;
-                for (var x = 0; x < width; x++)
+                for (var x = 0; x < _width; x++)
                 {
-                    var i = (y * width + x) * 4;
+                    var i = (y * _width + x) * 4;
                     var sa = px[i + 3] / 255f;
                     if (sa <= 0) continue;
                     // Backdrop: the image (premultiplied). Source: the fill colour with alpha ca, blended by multiply.
@@ -223,15 +298,15 @@ public static class PrinterArt
         public void Shadow(double x, double y, double w, double h, double radius)
         {
             double cx = x + w / 2, cy = y + h / 2;
-            for (var py = Math.Max(0, (int)y); py < Math.Min(height, (int)Math.Ceiling(y + h)); py++)
+            for (var py = Math.Max(0, (int)y); py < Math.Min(_height, (int)Math.Ceiling(y + h)); py++)
             {
-                for (var px = Math.Max(0, (int)x); px < Math.Min(width, (int)Math.Ceiling(x + w)); px++)
+                for (var px = Math.Max(0, (int)x); px < Math.Min(_width, (int)Math.Ceiling(x + w)); px++)
                 {
                     double dx = px + 0.5 - cx, dy = py + 0.5 - cy;
                     if (dx * dx / (w * w / 4) + dy * dy / (h * h / 4) > 1) continue;
                     var t = Math.Sqrt(dx * dx + dy * dy) / radius;
                     var a = t < 0.5 ? 0.55 + (0.2 - 0.55) * (t / 0.5) : t < 1 ? 0.2 * (1 - (t - 0.5) / 0.5) : 0;
-                    if (a > 0) Over((py * width + px) * 4, 0, 0, 0, (float)a);
+                    if (a > 0) Over((py * _width + px) * 4, 0, 0, 0, (float)a);
                 }
             }
         }
@@ -239,29 +314,31 @@ public static class PrinterArt
         /// <summary>SwiftUI's <c>.saturation(s).opacity(o)</c> on the whole picture.</summary>
         public void Wash(double saturation, double opacity)
         {
-            for (var i = 0; i < _p.Length; i += 4)
+            var p = _p!;
+            for (var i = 0; i < _length; i += 4)
             {
-                var a = _p[i + 3];
+                var a = p[i + 3];
                 if (a <= 0) continue;
-                var lum = 0.2126f * _p[i] + 0.7152f * _p[i + 1] + 0.0722f * _p[i + 2];
+                var lum = 0.2126f * p[i] + 0.7152f * p[i + 1] + 0.0722f * p[i + 2];
                 var s = (float)saturation;
-                _p[i] = (lum + (_p[i] - lum) * s) * (float)opacity;
-                _p[i + 1] = (lum + (_p[i + 1] - lum) * s) * (float)opacity;
-                _p[i + 2] = (lum + (_p[i + 2] - lum) * s) * (float)opacity;
-                _p[i + 3] = a * (float)opacity;
+                p[i] = (lum + (p[i] - lum) * s) * (float)opacity;
+                p[i + 1] = (lum + (p[i + 1] - lum) * s) * (float)opacity;
+                p[i + 2] = (lum + (p[i + 2] - lum) * s) * (float)opacity;
+                p[i + 3] = a * (float)opacity;
             }
         }
 
         public Rgba ToRgba()
         {
-            var image = new Rgba(width, height);
-            for (var i = 0; i < _p.Length; i += 4)
+            var p = _p!;
+            var image = new Rgba(_width, _height);
+            for (var i = 0; i < _length; i += 4)
             {
-                var a = _p[i + 3];
+                var a = p[i + 3];
                 if (a <= 0) continue;
-                image.Pixels[i] = ToByte(_p[i] / a);
-                image.Pixels[i + 1] = ToByte(_p[i + 1] / a);
-                image.Pixels[i + 2] = ToByte(_p[i + 2] / a);
+                image.Pixels[i] = ToByte(p[i] / a);
+                image.Pixels[i + 1] = ToByte(p[i + 1] / a);
+                image.Pixels[i + 2] = ToByte(p[i + 2] / a);
                 image.Pixels[i + 3] = ToByte(a);
             }
             return image;

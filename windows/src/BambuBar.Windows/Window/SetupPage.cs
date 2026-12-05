@@ -60,7 +60,8 @@ internal sealed class SetupPage(WindowContext ctx, DiscoveredPrinter? candidate)
 
     public override FrameworkElement Build()
     {
-        Store.ReloadSlicerPrinters();
+        if (!Ctx.Services.Offscreen) Store.SearchForPrinters();
+        else Store.ReloadSlicerPrinters();
         var page = new Stack { Spacing = 22 };
         page.Children.Add(Adding
             ? W.PageHeader(Loc.T("Add a Printer"), Loc.T("Bambu Bar watches every printer you add; pick which one the tray icon shows on the Tray page."),

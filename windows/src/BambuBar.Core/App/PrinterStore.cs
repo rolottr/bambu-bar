@@ -957,6 +957,14 @@ public sealed class PrinterStore : Observable, IDisposable
         Printers = _sessions.Select(Snapshot).ToList(), MenuBarSerial = MenuBarSession?.Id, SavedAt = DateTimeOffset.Now,
     };
 
+    /// <summary>Forces a fresh widget snapshot write and reload (e.g., right after a desktop widget is added).</summary>
+    public void RefreshWidgets()
+    {
+        _lastSavedKey = "";
+        _lastWidgetKey = "";
+        WriteSnapshot(force: true);
+    }
+
     /// <summary>Hands the widgets their snapshot when it's worth writing, and asks them to redraw when something a
     /// person would notice changed. Widgets extrapolate progress on their own, so routine progress needs only
     /// occasional writes.</summary>

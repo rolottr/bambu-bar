@@ -10,7 +10,7 @@ namespace BambuBar.Widgets;
 /// during a print. Writes never overlap and only the newest is kept: a snapshot that arrives while one is being written
 /// replaces any still waiting (asking for a reload if either did).
 /// </summary>
-public sealed class QueuedWidgetSink(IWidgetSink inner) : IWidgetSink
+public sealed class QueuedWidgetSink(IWidgetSink inner, Func<bool>? shouldWrite = null) : IWidgetSink
 {
     private readonly object _gate = new();
     private (FleetSnapshot Fleet, bool Reload)? _next;
@@ -18,6 +18,7 @@ public sealed class QueuedWidgetSink(IWidgetSink inner) : IWidgetSink
 
     public void Write(FleetSnapshot fleet, bool reload)
     {
+        if (shouldWrite is not null && !shouldWrite()) return;
         lock (_gate)
         {
             _next = (fleet, reload || (_next?.Reload ?? false));

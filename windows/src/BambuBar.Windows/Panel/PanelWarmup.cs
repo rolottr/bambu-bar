@@ -47,7 +47,9 @@ public static partial class PanelWarmup
         try
         {
             await Task.Delay(delay);
-            var shapes = store.Sessions.Select(s => s.Config.ModelName).Append(null).Select(PrinterShapes.FromModel).Distinct().ToList();
+            var shapes = store.Sessions.Count > 0
+                ? store.Sessions.Select(s => s.Config.ModelName).Select(PrinterShapes.FromModel).Distinct().ToList()
+                : [PrinterShape.Enclosed];
             await Task.Run(() =>
             {
                 foreach (var shape in shapes)
