@@ -23,6 +23,11 @@ certificate, as Bambu Studio sometimes saves it (each was taken for two printers
          under the lowercase serial (`user_access_code`, `user_access_dev_ip`); announcements alternate between
          the two spellings. scripts/integration-test.sh runs the fleet this way.
 
+HMS_FLICKER (or `--hms-flicker`) opts into simulating the Bambu A1 transient `HMS_0500_0500_0001_0031` flicker
+(bambulab/BambuStudio#13318) on A1 Desk (`039F00000000008`), flashing the code for `HMS_FLICKER_DURATION` seconds
+(default 2, or `--hms-flicker-duration <sec>`) every `HMS_FLICKER_INTERVAL` seconds (default 20, or
+`--hms-flicker-interval <sec>`). Off by default so standard fleet runs and `--dump` fixtures stay unchanged.
+
 Run it with shared/scripts/fleet/run.sh, or: docker compose -f shared/scripts/fleet/compose.yaml up --build"""
 import copy, json, os, random, socket, subprocess, sys, threading, time, uuid
 
@@ -43,7 +48,7 @@ SERIAL_CASE = os.environ.get("SERIAL_CASE", "upper")
 if SERIAL_CASE not in ("upper", "lower", "mixed"):
     raise SystemExit(f"SERIAL_CASE must be upper, lower or mixed, not {SERIAL_CASE!r}")
 SPEED = float(os.environ.get("SPEED", "1"))  # >1 prints faster
-CERTS = os.environ.get("CERTS", "/tmp/fleet-certs")
+CERTS = "/tmp/fleet-certs"
 # Opt-in simulation of Bambu A1 transient HMS_0500_0500_0001_0031 flicker (bambulab/BambuStudio#13318).
 FLICKER_HMS_ENTRY = {"attr": 0x05000500, "code": 0x00010031}
 FLICKER_HMS_CODE = "HMS_0500_0500_0001_0031"

@@ -128,6 +128,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let queuedURLs = SingleInstance.handOverIfRunning(background: background)
         SingleInstance.listen { MainWindow.show() }
         WidgetUpdate.refreshIfUpdated()
+        PrinterStore.shared.onOpenSection = { destination in
+            switch destination {
+            case .overview:
+                Navigation.shared.addingPrinter = false
+                MainWindow.show(.overview)
+            case .activity:
+                MainWindow.show(.activity)
+            }
+        }
+        PrinterStore.shared.onCloseCameraWindow = { CameraWindow.close($0) }
         PrinterStore.shared.start()
         #if !APP_STORE
         if !LaunchContext.isDeveloperRun {

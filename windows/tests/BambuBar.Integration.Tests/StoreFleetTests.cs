@@ -57,7 +57,7 @@ public class StoreFleetTests
 
     /// <summary>
     /// End-to-end verification against the mock A1 broker running <c>fleet.py</c> with
-    /// <c>HMS_FLICKER=1 HMS_FLICKER_INTERVAL=4 HMS_FLICKER_DURATION=2</c>: verifies that live
+    /// <c>HMS_FLICKER=1</c> (recommended: <c>HMS_FLICKER_INTERVAL=4 HMS_FLICKER_DURATION=2</c>): verifies that live
     /// <c>HMS_0500_0500_0001_0031</c> flashes parse, log to Activity on every cycle, fire only one OS notification,
     /// throttle subsequent flashes, and stay completely silenced once ignored.
     /// </summary>
@@ -66,12 +66,16 @@ public class StoreFleetTests
     {
         Assert.SkipUnless(
             Environment.GetEnvironmentVariable("BAMBUBAR_HMS_FLICKER_TEST") == "1",
-            "Set BAMBUBAR_HMS_FLICKER_TEST=1 with the mock fleet running in HMS_FLICKER=1 mode");
+            "Set BAMBUBAR_HMS_FLICKER_TEST=1 with the mock fleet running in HMS_FLICKER=1 mode (recommended: HMS_FLICKER_INTERVAL=4 HMS_FLICKER_DURATION=2)");
 
         const string serial = "039F00000000008";
         const string code = "HMS_0500_0500_0001_0031";
         var host = Environment.GetEnvironmentVariable("BAMBUBAR_FLICKER_A1_HOST") ?? "127.0.0.1:18808";
         var accessCode = Environment.GetEnvironmentVariable("BAMBUBAR_FLICKER_A1_CODE") ?? "FLT00008";
+        var flickerInterval = int.TryParse(Environment.GetEnvironmentVariable("HMS_FLICKER_INTERVAL"), out var iv) && iv >= 2 ? iv : 20;
+        var flickerDuration = int.TryParse(Environment.GetEnvironmentVariable("HMS_FLICKER_DURATION"), out var dur) && dur >= 1 ? dur : 2;
+        var maxWaitPolls = Math.Max(60, (flickerInterval * 4 + flickerDuration + 10) * 2); // 500ms per poll
+        var silenceWaitMs = (flickerInterval * 2 + 1) * 1000;
         var notifier = new RecordingNotifier();
 
         using var context = new SerialContext("FlickerFleetTest");
@@ -101,7 +105,7 @@ public class StoreFleetTests
             var raises = 0;
             var clears = 0;
             var sawParsedMessage = false;
-            for (var i = 0; i < 60; i++)
+            for (var i = 0; i < maxWaitPolls; i++)
             {
                 await Task.Delay(500, TestContext.Current.CancellationToken);
                 (raises, clears, sawParsedMessage) = context.Invoke(() =>
@@ -115,8 +119,8 @@ public class StoreFleetTests
                 if (raises >= 3 && clears >= 2) break;
             }
 
-            Assert.True(raises >= 3, $"Expected at least 3 live HMS raises, got {raises}");
-            Assert.True(clears >= 2, $"Expected at least 2 live HMS clears, got {clears}");
+            Assert.True(raises >= 3, $"Expected at least 3 live HMS raises within {maxWaitPolls / 2}s (interval={flickerInterval}s, duration={flickerDuration}s), got {raises}");
+            Assert.True(clears >= 2, $"Expected at least 2 live HMS clears within {maxWaitPolls / 2}s (interval={flickerInterval}s, duration={flickerDuration}s), got {clears}");
             Assert.True(sawParsedMessage, "Expected real Bambu HMS catalog message for HMS_0500_0500_0001_0031");
 
             // Exactly one OS notification fired despite 3+ live flashes.
@@ -124,10 +128,10 @@ public class StoreFleetTests
             Assert.Equal($"{code}.{serial}", post.Id);
             Assert.Contains("Studio / Suite is not compatible", post.Body, StringComparison.Ordinal);
 
-            // Ignore the code and wait across two more full flicker intervals (~9s): completely silenced.
+            // Ignore the code and wait across two more full flicker intervals: completely silenced.
             Assert.True(context.Invoke(() => store.IgnoreCode(serial, code)));
             var entriesAfterIgnore = context.Invoke(() => store.Activity.Entries.Count(e => e.Category == ActivityLog.Category.Issue));
-            await Task.Delay(9000, TestContext.Current.CancellationToken);
+            await Task.Delay(silenceWaitMs, TestContext.Current.CancellationToken);
 
             var entriesLater = context.Invoke(() => store.Activity.Entries.Count(e => e.Category == ActivityLog.Category.Issue));
             var activeIssues = context.Invoke(() => store.Session(serial)!.Status!.Issues.ToList());

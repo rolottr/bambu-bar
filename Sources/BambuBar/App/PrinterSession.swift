@@ -37,6 +37,7 @@ final class PrinterSession: Identifiable {
     var onHeartbeat: ((PrinterSession) -> Void)?
 
     @ObservationIgnored private let connection = PrinterConnection()
+    @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var demo: DemoDriver?
     @ObservationIgnored private var insecure = false
     @ObservationIgnored private var pendingTask: Task<Void, Never>?
@@ -45,9 +46,10 @@ final class PrinterSession: Identifiable {
     /// The printer's camera; streams only while a view shows it.
     @ObservationIgnored private(set) var camera: CameraFeed!
 
-    init(config: PrinterConfig) {
+    init(config: PrinterConfig, defaults: UserDefaults = .standard) {
         id = config.serial
         self.config = config
+        self.defaults = defaults
         connection.onPhase = { [weak self] phase in self?.phaseChanged(phase) }
         connection.onStatus = { [weak self] status, doc in self?.received(status, canceled: ReportParser.wasCanceled(doc)) }
         connection.onAck = { [weak self] command, ok, reason in
@@ -88,6 +90,11 @@ final class PrinterSession: Identifiable {
     /// Shows a scripted status, as if the printer had reported it (README frames).
     func showDemoStatus(_ status: PrinterStatus) {
         received(status, canceled: false)
+    }
+
+    /// Feeds a scripted status through the real session pipeline in unit tests without opening a network socket.
+    func showStatusForTests(_ status: PrinterStatus, canceled: Bool = false) {
+        received(status, canceled: canceled)
     }
 
     func stop() {
@@ -220,7 +227,7 @@ final class PrinterSession: Identifiable {
     /// printer keeps reporting the issue and ends once it has been gone for `dismissalExpiry`, so a fault that
     /// clears and comes back later shows again, while one that flickers between reports stays hidden.
     @ObservationIgnored private lazy var dismissed: [String: Date] = {
-        let raw = UserDefaults.standard.dictionary(forKey: dismissedKey) as? [String: Date] ?? [:]
+        let raw = defaults.dictionary(forKey: dismissedKey) as? [String: Date] ?? [:]
         return raw.filter { Date().timeIntervalSince($0.value) < Self.dismissalExpiry }
     }()
     private static let dismissalExpiry: TimeInterval = 6 * 3600
@@ -228,7 +235,7 @@ final class PrinterSession: Identifiable {
 
     func dismiss(_ issue: PrinterIssue) {
         dismissed[issue.id] = Date()
-        UserDefaults.standard.set(dismissed, forKey: dismissedKey)
+        defaults.set(dismissed, forKey: dismissedKey)
         status?.issues.removeAll { $0.id == issue.id }
     }
 
@@ -272,7 +279,7 @@ final class PrinterSession: Identifiable {
         status.issues.removeAll { dismissed[$0.id] != nil }
         // Saving every report would be a write per second while printing; once a minute is plenty.
         if now.timeIntervalSince(lastDismissalSave) > 60 {
-            UserDefaults.standard.set(dismissed, forKey: dismissedKey)
+            defaults.set(dismissed, forKey: dismissedKey)
             lastDismissalSave = now
         }
     }

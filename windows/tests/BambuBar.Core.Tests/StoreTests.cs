@@ -449,16 +449,16 @@ public sealed class StoreTests : IDisposable
         Assert.Equal(4, issueEntries.Count(e => e.Summary.StartsWith($"{code}:", StringComparison.Ordinal)));
         Assert.Equal(3, issueEntries.Count(e => e.Summary == $"Cleared {code}"));
 
-        // At 5h 59m 59s after first flash, still throttled.
-        _now = new DateTimeOffset(2026, 12, 5, 17, 59, 58, TimeSpan.Zero);
+        // Clear flash 4 after 2s (transient, < 60s), then advance to 5h 59m 59s -> still throttled.
+        _now = _now.AddSeconds(2);
         On(() => session.ShowStatus(clear));
         _now = new DateTimeOffset(2026, 12, 5, 17, 59, 59, TimeSpan.Zero);
         On(() => session.ShowStatus(flicker));
         Assert.Single(_recorder.Posts);
 
-        // At exactly 6h 00m 00s after first flash, recurring unignored issue may notify once again.
-        On(() => session.ShowStatus(clear));
+        // Clear and re-raise at exactly 6h 00m 00s after flash 1 -> recurring unignored issue may notify once again.
         _now = new DateTimeOffset(2026, 12, 5, 18, 0, 0, TimeSpan.Zero);
+        On(() => session.ShowStatus(clear));
         On(() => session.ShowStatus(flicker));
         Assert.Equal(2, _recorder.Posts.Count);
     }
@@ -558,6 +558,72 @@ public sealed class StoreTests : IDisposable
         _now = _now.AddSeconds(20);
         On(() => session.ShowStatus(withIssue));
         Assert.Equal(3, _recorder.Posts.Count);
+    }
+
+    [Fact]
+    public void SustainedFaultResetClearsCooldownAtSixtySecondsWhileTransientFlickerStaysMuted()
+    {
+        const string serial = "22E00A000000001";
+        const string filamentCode = "HMS_0700_2300_0002_0001";
+        const string flickerCode = "HMS_0500_0500_0001_0031";
+        var store = Store();
+        On(() => store.Connect(Printer(serial, "Workshop"), "12345678"));
+        var session = On(() => store.Session(serial)!);
+
+        var filament = new PrinterIssue { Id = filamentCode, Severity = IssueSeverity.Serious, Message = "Out of filament" };
+        var flicker = new PrinterIssue { Id = flickerCode, Severity = IssueSeverity.Fatal, Message = "Incompatible Studio" };
+
+        PrinterStatus WithIssue(PrinterIssue issue)
+        {
+            var status = Printing(40);
+            status.Issues = [issue];
+            return status;
+        }
+
+        // Baseline.
+        On(() => session.ShowStatus(Printing(39)));
+
+        // 1. Transient flicker: raised at t=0, cleared after 2s (< 60s), re-raised 30s later -> suppressed (1 post).
+        On(() => session.ShowStatus(WithIssue(flicker)));
+        Assert.Single(_recorder.Posts);
+        _now = _now.AddSeconds(2);
+        On(() => session.ShowStatus(Printing(41)));
+        _now = _now.AddSeconds(30);
+        On(() => session.ShowStatus(WithIssue(flicker)));
+        Assert.Single(_recorder.Posts);
+        _now = _now.AddSeconds(2);
+        On(() => session.ShowStatus(Printing(42)));
+
+        // 2. Sustained fault (filament runout): raised, stays active for 90s (>= 60s), cleared, then recurs 10m later -> notifies again!
+        On(() => session.ShowStatus(WithIssue(filament)));
+        Assert.Equal(2, _recorder.Posts.Count);
+        _now = _now.AddSeconds(30);
+        On(() => session.ShowStatus(WithIssue(filament))); // still active; must not reset raisedAt
+        _now = _now.AddSeconds(60); // total active = 90s
+        On(() => session.ShowStatus(Printing(43)));
+        _now = _now.AddMinutes(10);
+        On(() => session.ShowStatus(WithIssue(filament)));
+        Assert.Equal(3, _recorder.Posts.Count);
+
+        // 3. Exact 60-second boundary: clear at 59s keeps cooldown armed; clear at exactly 60s resets cooldown.
+        var boundaryIssue = new PrinterIssue { Id = "HMS_0300_0100_0001_0001", Severity = IssueSeverity.Serious, Message = "Boundary fault" };
+        On(() => session.ShowStatus(Printing(44)));
+        On(() => session.ShowStatus(WithIssue(boundaryIssue)));
+        Assert.Equal(4, _recorder.Posts.Count);
+
+        // Cleared after 59s -> still transient -> re-raise 10s later is suppressed.
+        _now = _now.AddSeconds(59);
+        On(() => session.ShowStatus(Printing(45)));
+        _now = _now.AddSeconds(10);
+        On(() => session.ShowStatus(WithIssue(boundaryIssue)));
+        Assert.Equal(4, _recorder.Posts.Count);
+
+        // Keep that second occurrence active for exactly 60s before clearing -> cooldown resets -> re-raise notifies!
+        _now = _now.AddSeconds(60);
+        On(() => session.ShowStatus(Printing(46)));
+        _now = _now.AddSeconds(10);
+        On(() => session.ShowStatus(WithIssue(boundaryIssue)));
+        Assert.Equal(5, _recorder.Posts.Count);
     }
 }
 

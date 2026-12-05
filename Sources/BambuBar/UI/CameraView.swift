@@ -6,7 +6,7 @@ import SwiftUI
 
 /// Draws a camera feed: H.264/H.265 through `AVSampleBufferDisplayLayer`, JPEG stills as layer contents.
 /// It tells its feed when it comes and goes on screen, so a closed window or panel stops the stream.
-final class CameraSurfaceView: NSView {
+final class CameraSurfaceView: NSView, CameraFeedSurface {
     weak var feed: CameraFeed?
     /// Missed frames while off screen; the feed catches it up when it's back.
     var isBehind = false

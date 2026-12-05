@@ -1,5 +1,5 @@
 import Foundation
-import UserNotifications
+@preconcurrency import UserNotifications
 
 /// Posts print notifications (finished, failed, paused, errors) and routes banner clicks/actions back to the store.
 final class Notifier: NSObject, UNUserNotificationCenterDelegate {
@@ -26,6 +26,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     @MainActor var onIgnoreIssue: ((String, String) -> Void)?
     @MainActor var onOpenIssue: ((String, String) -> Void)?
     @MainActor var onOpenDefault: (() -> Void)?
+    /// Optional test interceptor: when set, `post` delivers notification requests here instead of `UNUserNotificationCenter`.
+    @MainActor var onPost: ((String, String, String, IssuePayload?) -> Void)?
 
     private var center: UNUserNotificationCenter? {
         // Notification Center needs a real app bundle; developer runs from a bare binary skip it.
@@ -79,7 +81,12 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         center?.requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
+    @MainActor
     func post(title: String, body: String, id: String, issue: IssuePayload? = nil) {
+        if let onPost {
+            onPost(title, body, id, issue)
+            return
+        }
         guard let center else { return }
         center.getNotificationSettings { settings in
             let send = {

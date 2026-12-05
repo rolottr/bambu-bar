@@ -9,11 +9,66 @@ final class IssueNotificationTests: XCTestCase {
     private static let flickerCode = "HMS_0500_0500_0001_0031"
     private static let filamentCode = "HMS_0700_2300_0002_0001"
 
+    private struct PostedNotification: Equatable {
+        let title: String
+        let body: String
+        let id: String
+        let issue: Notifier.IssuePayload?
+    }
+
+    private final class TestClock: @unchecked Sendable {
+        var now: Date
+        init(_ now: Date = Date(timeIntervalSince1970: 1_800_000_000)) { self.now = now }
+    }
+
+    @MainActor
+    private struct StoreHarness {
+        let store: PrinterStore
+        let notifier: Notifier
+        let clock: TestClock
+        let defaults: UserDefaults
+        let suiteName: String
+        let posts: () -> [PostedNotification]
+        let openedSections: () -> [IssueNotificationPolicy.TapDestination]
+        let clearPosts: () -> Void
+        let clearOpenedSections: () -> Void
+
+        func cleanup() {
+            defaults.removePersistentDomain(forName: suiteName)
+        }
+    }
+
+    @MainActor
+    private func makeHarness() -> StoreHarness {
+        let suiteName = "dev.rolottr.BambuBar.issueTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        let clock = TestClock()
+        let notifier = Notifier()
+        var recordedPosts: [PostedNotification] = []
+        var recordedSections: [IssueNotificationPolicy.TapDestination] = []
+        notifier.onPost = { title, body, id, issue in
+            recordedPosts.append(PostedNotification(title: title, body: body, id: id, issue: issue))
+        }
+        let store = PrinterStore(defaults: defaults, notifier: notifier, now: { clock.now }, persistsState: false)
+        store.onOpenSection = { recordedSections.append($0) }
+        return StoreHarness(
+            store: store,
+            notifier: notifier,
+            clock: clock,
+            defaults: defaults,
+            suiteName: suiteName,
+            posts: { recordedPosts },
+            openedSections: { recordedSections },
+            clearPosts: { recordedPosts.removeAll() },
+            clearOpenedSections: { recordedSections.removeAll() }
+        )
+    }
+
     private func makeCatalog() -> HMSCatalog {
         HMSCatalog(bundle: Bundle(for: Self.self))
     }
 
-    private func parseStatus(hms: [[String: Any]]) -> PrinterStatus {
+    private func parseA1Status(hms: [[String: Any]]) -> PrinterStatus {
         var doc = ReportDocument()
         doc.apply([
             "print": [
@@ -28,15 +83,34 @@ final class IssueNotificationTests: XCTestCase {
         return ReportParser.status(from: doc, hms: makeCatalog(), serial: Self.a1Serial)
     }
 
-    // MARK: - Cooldown & Flicker Replication
+    private func printingStatus(progress: Int, issues: [PrinterIssue] = []) -> PrinterStatus {
+        PrinterStatus(
+            state: .printing,
+            stageID: 0,
+            jobName: "Benchy",
+            progress: progress,
+            remainingMinutes: 100 - progress,
+            layer: progress,
+            totalLayers: 100,
+            issues: issues,
+            taskID: "42"
+        )
+    }
+
+    // MARK: - Real PrinterStore Wiring: Flicker Cooldown & Activity Recording
 
     @MainActor
-    func testFlickeringHMS0500050000010031NotifiesOnceWithinSixHoursWhileActivityRecordsEveryFlash() {
-        let hmsPayload: [[String: Any]] = [["attr": 0x05000500, "code": 0x00010031]]
-        let clearStatus = parseStatus(hms: [])
-        let flashStatus = parseStatus(hms: hmsPayload)
+    func testPrinterStoreThrottlesFlickeringHMS0500050000010031WhileRecordingEveryActivityEvent() {
+        let h = makeHarness()
+        defer { h.cleanup() }
 
-        // Confirm real HMS catalog parsing for Issue #27.
+        let a1 = h.store.addSessionForTests(
+            PrinterConfig(host: "127.0.0.1:1", serial: Self.a1Serial, name: "A1 Desk", modelCode: "N2S")
+        )
+        let clearStatus = parseA1Status(hms: [])
+        let flashStatus = parseA1Status(hms: [["attr": 0x05000500, "code": 0x00010031]])
+
+        // Verify real Bambu HMS catalog parsing for Issue #27.
         XCTAssertEqual(flashStatus.issues.map(\.id), [Self.flickerCode])
         XCTAssertEqual(flashStatus.issues.first?.severity, .fatal)
         XCTAssertTrue(
@@ -44,171 +118,268 @@ final class IssueNotificationTests: XCTestCase {
             "Unexpected HMS catalog text: \(flashStatus.issues.first?.message ?? "<nil>")"
         )
 
-        var cooldown = IssueNotificationCooldown()
-        let activity = ActivityLog(capacity: 50)
-        var now = Date(timeIntervalSince1970: 1_800_000_000)
-        var notifiedIDs: [String] = []
-        var unthrottledCount = 0
-        var previous = clearStatus
+        // Baseline report without issues.
+        a1.showStatusForTests(clearStatus)
+        XCTAssertTrue(h.posts().isEmpty)
 
-        func process(_ next: PrinterStatus) {
-            let oldIDs = Set(previous.issues.map(\.id))
-            let newIDs = Set(next.issues.map(\.id))
-            for issue in next.issues where !oldIDs.contains(issue.id) {
-                activity.record(
-                    category: .issue,
-                    printerName: "A1 Desk",
-                    summary: "\(issue.id): \(issue.message)",
-                    printerSerial: Self.a1Serial,
-                    issueId: HMSCatalog.normalizeCode(issue.id)
-                )
-            }
-            for issue in previous.issues where !newIDs.contains(issue.id) {
-                activity.record(
-                    category: .issue,
-                    printerName: "A1 Desk",
-                    summary: "Cleared \(issue.id)",
-                    printerSerial: Self.a1Serial,
-                    issueId: HMSCatalog.normalizeCode(issue.id)
-                )
-            }
-            let rawFresh = next.issues.filter { issue in
-                issue.severity <= .serious && !previous.issues.contains { $0.id == issue.id }
-            }
-            if rawFresh.first != nil { unthrottledCount += 1 }
-            if let notified = cooldown.nextIssueToNotify(
-                serial: Self.a1Serial,
-                oldIssues: previous.issues,
-                newIssues: next.issues,
-                now: now
-            ) {
-                notifiedIDs.append(notified.id)
-            }
-            previous = next
-        }
+        // Flash 1 at t=0 -> notifies once with canonical HMS IssuePayload, shows active banner, logs to Activity.
+        a1.showStatusForTests(flashStatus)
+        XCTAssertEqual(a1.status?.issues.map(\.id), [Self.flickerCode])
+        XCTAssertEqual(h.posts().count, 1)
+        let firstPost = h.posts()[0]
+        XCTAssertEqual(firstPost.id, "\(Self.flickerCode).\(Self.a1Serial)")
+        XCTAssertEqual(firstPost.issue, Notifier.IssuePayload(serial: Self.a1Serial, issueID: Self.flickerCode))
+        let content = Notifier.makeContent(title: firstPost.title, body: firstPost.body, issue: firstPost.issue)
+        XCTAssertEqual(content.subtitle, Self.flickerCode)
+        XCTAssertEqual(content.categoryIdentifier, Notifier.hmsIssueCategoryIdentifier)
 
-        // Flash 1 at t=0, then three more 2-second flashes every 20 seconds.
-        process(flashStatus)
+        // 3 more 2-second flashes every 20 seconds -> all throttled within 6h, while Activity records every flash & clear.
         for _ in 0..<3 {
-            now = now.addingTimeInterval(2)
-            process(clearStatus)
-            now = now.addingTimeInterval(18)
-            process(flashStatus)
+            h.clock.now = h.clock.now.addingTimeInterval(2)
+            a1.showStatusForTests(clearStatus)
+            XCTAssertTrue(a1.status?.issues.isEmpty == true)
+
+            h.clock.now = h.clock.now.addingTimeInterval(18)
+            a1.showStatusForTests(flashStatus)
+            XCTAssertEqual(a1.status?.issues.map(\.id), [Self.flickerCode])
         }
 
-        // Without cooldown, every flash would have notified (4 times); with cooldown, only once.
-        XCTAssertEqual(unthrottledCount, 4)
-        XCTAssertEqual(notifiedIDs, [Self.flickerCode])
-        // Activity log still records every raise and clear.
-        let raises = activity.allEntries.filter { $0.summary.hasPrefix("\(Self.flickerCode):") }
-        let clears = activity.allEntries.filter { $0.summary == "Cleared \(Self.flickerCode)" }
-        XCTAssertEqual(raises.count, 4)
-        XCTAssertEqual(clears.count, 3)
+        XCTAssertEqual(h.posts().count, 1)
+        let issueEntries = h.store.activity.allEntries.filter { $0.category == .issue }
+        XCTAssertEqual(issueEntries.filter { $0.summary.hasPrefix("\(Self.flickerCode):") }.count, 4)
+        XCTAssertEqual(issueEntries.filter { $0.summary == "Cleared \(Self.flickerCode)" }.count, 3)
 
-        // At 5h 59m 59s, still suppressed.
-        now = Date(timeIntervalSince1970: 1_800_000_000 + 6 * 3600 - 2)
-        process(clearStatus)
-        now = Date(timeIntervalSince1970: 1_800_000_000 + 6 * 3600 - 1)
-        process(flashStatus)
-        XCTAssertEqual(notifiedIDs.count, 1)
+        // Clear flash 4 after 2 seconds (transient, < 60s), then advance to 5h 59m 59s -> still throttled.
+        h.clock.now = h.clock.now.addingTimeInterval(2)
+        a1.showStatusForTests(clearStatus)
+        h.clock.now = Date(timeIntervalSince1970: 1_800_000_000 + 6 * 3600 - 1)
+        a1.showStatusForTests(flashStatus)
+        XCTAssertEqual(h.posts().count, 1)
 
-        // At exactly 6h 00m 00s, recurring unignored issue may notify once again.
-        process(clearStatus)
-        now = Date(timeIntervalSince1970: 1_800_000_000 + 6 * 3600)
-        process(flashStatus)
-        XCTAssertEqual(notifiedIDs, [Self.flickerCode, Self.flickerCode])
+        // Clear after 1s and re-raise at exactly 6h 00m 00s after flash 1 -> recurring unignored issue notifies once again.
+        h.clock.now = Date(timeIntervalSince1970: 1_800_000_000 + 6 * 3600)
+        a1.showStatusForTests(clearStatus)
+        a1.showStatusForTests(flashStatus)
+        XCTAssertEqual(h.posts().count, 2)
     }
 
-    func testCooledDownFlickerNeverShadowsBrandNewFaultInSameReport() {
-        var cooldown = IssueNotificationCooldown()
-        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+    // MARK: - Transient vs Sustained Faults & 60-Second Boundary
 
-        let flicker = PrinterIssue(id: Self.flickerCode, severity: .fatal, message: "Incompatible Studio", wikiURL: nil)
-        let filament = PrinterIssue(id: Self.filamentCode, severity: .serious, message: "Filament ran out", wikiURL: nil)
+    @MainActor
+    func testPrinterStoreClearsCooldownAfterSustainedFaultWhileTransientFlickerStaysMuted() {
+        let h = makeHarness()
+        defer { h.cleanup() }
 
-        // Flash 1 puts the fatal flicker on cooldown.
-        let first = cooldown.nextIssueToNotify(serial: Self.a1Serial, oldIssues: [], newIssues: [flicker], now: t0)
-        XCTAssertEqual(first?.id, Self.flickerCode)
-
-        // 20 seconds later, both the cooled-down fatal flicker AND a brand-new serious fault arrive together.
-        // Because cooled-down issues are filtered before picking `.first`, the new fault notifies immediately.
-        let second = cooldown.nextIssueToNotify(
-            serial: Self.a1Serial,
-            oldIssues: [],
-            newIssues: [flicker, filament],
-            now: t0.addingTimeInterval(20)
+        let p2s = h.store.addSessionForTests(
+            PrinterConfig(host: "127.0.0.1:1", serial: Self.p2sSerial, name: "Workshop", modelCode: "N7")
         )
-        XCTAssertEqual(second?.id, Self.filamentCode)
-        XCTAssertTrue(cooldown.isOnCooldown(serial: Self.a1Serial, issueID: Self.flickerCode, now: t0.addingTimeInterval(20)))
-        XCTAssertTrue(cooldown.isOnCooldown(serial: Self.a1Serial, issueID: Self.filamentCode, now: t0.addingTimeInterval(20)))
+        let flicker = PrinterIssue(id: Self.flickerCode, severity: .fatal, message: "Incompatible Studio", wikiURL: nil)
+        let filament = PrinterIssue(id: Self.filamentCode, severity: .serious, message: "Out of filament", wikiURL: nil)
+        let boundary = PrinterIssue(id: "HMS_0300_0100_0001_0001", severity: .serious, message: "Boundary fault", wikiURL: nil)
+
+        // Baseline.
+        p2s.showStatusForTests(printingStatus(progress: 10))
+
+        // 1. Transient flicker: raise -> clear after 2s -> raise 30s later -> suppressed (1 post total).
+        p2s.showStatusForTests(printingStatus(progress: 11, issues: [flicker]))
+        XCTAssertEqual(h.posts().count, 1)
+        h.clock.now = h.clock.now.addingTimeInterval(2)
+        p2s.showStatusForTests(printingStatus(progress: 12))
+        h.clock.now = h.clock.now.addingTimeInterval(30)
+        p2s.showStatusForTests(printingStatus(progress: 13, issues: [flicker]))
+        XCTAssertEqual(h.posts().count, 1)
+        h.clock.now = h.clock.now.addingTimeInterval(2)
+        p2s.showStatusForTests(printingStatus(progress: 14))
+
+        // 2. Sustained fault (e.g. filament runout): active for 90s (>= 60s), cleared, recurs 10m later -> notifies again!
+        p2s.showStatusForTests(printingStatus(progress: 15, issues: [filament]))
+        XCTAssertEqual(h.posts().count, 2)
+        h.clock.now = h.clock.now.addingTimeInterval(30)
+        p2s.showStatusForTests(printingStatus(progress: 15, issues: [filament])) // still active; must not reset raisedAt
+        h.clock.now = h.clock.now.addingTimeInterval(60) // total active = 90s
+        p2s.showStatusForTests(printingStatus(progress: 16))
+        h.clock.now = h.clock.now.addingTimeInterval(600)
+        p2s.showStatusForTests(printingStatus(progress: 17, issues: [filament]))
+        XCTAssertEqual(h.posts().count, 3)
+        p2s.showStatusForTests(printingStatus(progress: 18))
+
+        // 3. Exact 60s boundary: clear at 59s keeps cooldown armed; clear at exactly 60s resets cooldown.
+        p2s.showStatusForTests(printingStatus(progress: 19, issues: [boundary]))
+        XCTAssertEqual(h.posts().count, 4)
+        h.clock.now = h.clock.now.addingTimeInterval(59)
+        p2s.showStatusForTests(printingStatus(progress: 20))
+        h.clock.now = h.clock.now.addingTimeInterval(10)
+        p2s.showStatusForTests(printingStatus(progress: 21, issues: [boundary]))
+        XCTAssertEqual(h.posts().count, 4)
+
+        h.clock.now = h.clock.now.addingTimeInterval(60)
+        p2s.showStatusForTests(printingStatus(progress: 22))
+        h.clock.now = h.clock.now.addingTimeInterval(10)
+        p2s.showStatusForTests(printingStatus(progress: 23, issues: [boundary]))
+        XCTAssertEqual(h.posts().count, 5)
     }
 
-    func testDifferentCodesPrintersAndNonHMSPrintErrors() {
-        var cooldown = IssueNotificationCooldown()
-        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+    // MARK: - Non-Shadowing & Per-Printer / Per-Code Scoping
+
+    @MainActor
+    func testPrinterStoreCooledDownFlickerNeverShadowsNewFaultAndScopesByPrinterAndCode() {
+        let h = makeHarness()
+        defer { h.cleanup() }
+
+        let a1 = h.store.addSessionForTests(
+            PrinterConfig(host: "127.0.0.1:1", serial: Self.a1Serial, name: "A1 Desk", modelCode: "N2S")
+        )
+        let p2s = h.store.addSessionForTests(
+            PrinterConfig(host: "127.0.0.1:1", serial: Self.p2sSerial, name: "P2S Shop", modelCode: "N7")
+        )
 
         let flicker = PrinterIssue(id: Self.flickerCode, severity: .fatal, message: "Incompatible Studio", wikiURL: nil)
-        let lowercaseFlicker = PrinterIssue(id: "hms_0500_0500_0001_0031", severity: .fatal, message: "Incompatible Studio", wikiURL: nil)
+        let filament = PrinterIssue(id: Self.filamentCode, severity: .serious, message: "Out of filament", wikiURL: nil)
         let printError = PrinterIssue(id: "0300_8003", severity: .serious, message: "Spaghetti detected", wikiURL: nil)
         let notice = PrinterIssue(id: "HMS_0300_0100_0003_0001", severity: .common, message: "Common notice", wikiURL: nil)
 
-        // First flash notifies; lowercase equivalent shares the same canonical key and is throttled.
-        XCTAssertEqual(cooldown.nextIssueToNotify(serial: Self.a1Serial, oldIssues: [], newIssues: [flicker], now: t0)?.id, Self.flickerCode)
-        XCTAssertNil(cooldown.nextIssueToNotify(serial: Self.a1Serial, oldIssues: [], newIssues: [lowercaseFlicker], now: t0.addingTimeInterval(10)))
+        a1.showStatusForTests(printingStatus(progress: 10))
+        p2s.showStatusForTests(printingStatus(progress: 10))
 
-        // Same code on another printer notifies immediately.
-        XCTAssertEqual(cooldown.nextIssueToNotify(serial: Self.p2sSerial, oldIssues: [], newIssues: [flicker], now: t0.addingTimeInterval(10))?.id, Self.flickerCode)
+        // Put HMS_0500_0500_0001_0031 on cooldown on A1.
+        a1.showStatusForTests(printingStatus(progress: 11, issues: [flicker]))
+        XCTAssertEqual(h.posts().count, 1)
+        h.clock.now = h.clock.now.addingTimeInterval(2)
+        a1.showStatusForTests(printingStatus(progress: 12))
 
-        // Different code (non-HMS print error) on same printer notifies immediately and then cools down for 6h.
-        XCTAssertEqual(cooldown.nextIssueToNotify(serial: Self.a1Serial, oldIssues: [], newIssues: [printError], now: t0.addingTimeInterval(10))?.id, "0300_8003")
-        XCTAssertNil(cooldown.nextIssueToNotify(serial: Self.a1Serial, oldIssues: [], newIssues: [printError], now: t0.addingTimeInterval(30)))
+        // Both the cooled-down fatal flicker AND a brand-new serious filament fault arrive in the same report.
+        // Flicker is sorted first (.fatal < .serious) and MUST NOT shadow the new fault.
+        h.clock.now = h.clock.now.addingTimeInterval(18)
+        a1.showStatusForTests(printingStatus(progress: 13, issues: [flicker, filament]))
+        XCTAssertEqual(h.posts().count, 2)
+        XCTAssertEqual(h.posts()[1].id, "\(Self.filamentCode).\(Self.a1Serial)")
 
-        // Common-severity notices never trigger OS notifications.
-        XCTAssertNil(cooldown.nextIssueToNotify(serial: Self.a1Serial, oldIssues: [], newIssues: [notice], now: t0.addingTimeInterval(30)))
+        // Same flickering code on a different printer (P2S) notifies immediately.
+        p2s.showStatusForTests(printingStatus(progress: 11, issues: [flicker]))
+        XCTAssertEqual(h.posts().count, 3)
+        XCTAssertEqual(h.posts()[2].id, "\(Self.flickerCode).\(Self.p2sSerial)")
+
+        // Non-HMS print error notifies immediately, then throttles transient repeats; common notice never notifies.
+        a1.showStatusForTests(printingStatus(progress: 14, issues: [printError, notice]))
+        XCTAssertEqual(h.posts().count, 4)
+        XCTAssertEqual(h.posts()[3].id, "0300_8003.\(Self.a1Serial)")
+        h.clock.now = h.clock.now.addingTimeInterval(2)
+        a1.showStatusForTests(printingStatus(progress: 15))
+        h.clock.now = h.clock.now.addingTimeInterval(18)
+        a1.showStatusForTests(printingStatus(progress: 16, issues: [printError, notice]))
+        XCTAssertEqual(h.posts().count, 4)
     }
 
-    func testCooldownResetsOnUnignoreAndPrinterRemoval() {
-        var cooldown = IssueNotificationCooldown()
-        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+    // MARK: - Ignore Action, Unignore / Forget Reset, Disabled Guard & Smart Navigation
+
+    @MainActor
+    func testPrinterStoreBannerIgnoreActionUnignoreForgetAndDisabledNotifications() {
+        let h = makeHarness()
+        defer { h.cleanup() }
+
+        h.store.notifyFailed = false
+        h.store.notifyPaused = false
+        let a1 = h.store.addSessionForTests(
+            PrinterConfig(host: "127.0.0.1:1", serial: Self.a1Serial, name: "A1 Desk", modelCode: "N2S")
+        )
+        let p2s = h.store.addSessionForTests(
+            PrinterConfig(host: "127.0.0.1:1", serial: Self.p2sSerial, name: "P2S Shop", modelCode: "N7")
+        )
         let flicker = PrinterIssue(id: Self.flickerCode, severity: .fatal, message: "Incompatible Studio", wikiURL: nil)
-        let filament = PrinterIssue(id: Self.filamentCode, severity: .serious, message: "Filament ran out", wikiURL: nil)
 
-        XCTAssertNotNil(cooldown.nextIssueToNotify(serial: Self.a1Serial, oldIssues: [], newIssues: [flicker], now: t0))
-        XCTAssertNotNil(cooldown.nextIssueToNotify(serial: Self.a1Serial, oldIssues: [], newIssues: [filament], now: t0))
-        XCTAssertNotNil(cooldown.nextIssueToNotify(serial: Self.p2sSerial, oldIssues: [], newIssues: [flicker], now: t0))
+        // Notifications disabled: flash does not post AND does not stamp cooldown.
+        a1.showStatusForTests(printingStatus(progress: 10))
+        a1.showStatusForTests(printingStatus(progress: 11, issues: [flicker]))
+        XCTAssertTrue(h.posts().isEmpty)
+        h.clock.now = h.clock.now.addingTimeInterval(2)
+        a1.showStatusForTests(printingStatus(progress: 12))
 
-        // Unignoring via alternate code format clears only that (serial, code) pair.
-        cooldown.clear(serial: Self.a1Serial, issueID: "0500-0500-0001-0031")
-        XCTAssertFalse(cooldown.isOnCooldown(serial: Self.a1Serial, issueID: Self.flickerCode, now: t0.addingTimeInterval(10)))
-        XCTAssertTrue(cooldown.isOnCooldown(serial: Self.a1Serial, issueID: Self.filamentCode, now: t0.addingTimeInterval(10)))
-        XCTAssertTrue(cooldown.isOnCooldown(serial: Self.p2sSerial, issueID: Self.flickerCode, now: t0.addingTimeInterval(10)))
+        // Re-enable notifications: next flash notifies right away.
+        h.store.notifyFailed = true
+        h.clock.now = h.clock.now.addingTimeInterval(18)
+        a1.showStatusForTests(printingStatus(progress: 13, issues: [flicker]))
+        XCTAssertEqual(h.posts().count, 1)
 
-        // Removing a printer clears all its cooldown entries without affecting other printers.
-        cooldown.clear(serial: Self.a1Serial)
-        XCTAssertFalse(cooldown.isOnCooldown(serial: Self.a1Serial, issueID: Self.filamentCode, now: t0.addingTimeInterval(10)))
-        XCTAssertTrue(cooldown.isOnCooldown(serial: Self.p2sSerial, issueID: Self.flickerCode, now: t0.addingTimeInterval(10)))
+        // Trigger the macOS banner "Ignore This Alert" action after the 2s alert has already cleared.
+        h.clock.now = h.clock.now.addingTimeInterval(2)
+        a1.showStatusForTests(printingStatus(progress: 14))
+        let hmsContent = Notifier.makeContent(
+            title: h.posts()[0].title,
+            body: h.posts()[0].body,
+            issue: h.posts()[0].issue
+        )
+        h.notifier.handleResponse(actionIdentifier: Notifier.ignoreActionIdentifier, userInfo: hmsContent.userInfo)
+        XCTAssertEqual(a1.config.ignoredIssues, [Self.flickerCode])
+        XCTAssertTrue(h.openedSections().isEmpty)
+
+        // Subsequent flashes while ignored produce zero Activity entries, zero active banners, and zero notifications.
+        let activityBefore = h.store.activity.allEntries.count
+        h.clock.now = h.clock.now.addingTimeInterval(18)
+        a1.showStatusForTests(printingStatus(progress: 15, issues: [flicker]))
+        XCTAssertTrue(a1.status?.issues.isEmpty == true)
+        XCTAssertEqual(h.store.activity.allEntries.count, activityBefore)
+        XCTAssertEqual(h.posts().count, 1)
+
+        // Unignoring via alternate format clears the cooldown so the next flash notifies immediately.
+        h.store.unignore("0500-0500-0001-0031", for: Self.a1Serial)
+        XCTAssertNil(a1.config.ignoredIssues)
+        h.clock.now = h.clock.now.addingTimeInterval(2)
+        a1.showStatusForTests(printingStatus(progress: 16))
+        h.clock.now = h.clock.now.addingTimeInterval(18)
+        a1.showStatusForTests(printingStatus(progress: 17, issues: [flicker]))
+        XCTAssertEqual(h.posts().count, 2)
+
+        // Put P2S on cooldown too, then forget A1: only A1's cooldown resets when re-added; P2S stays throttled.
+        p2s.showStatusForTests(printingStatus(progress: 10))
+        p2s.showStatusForTests(printingStatus(progress: 11, issues: [flicker]))
+        XCTAssertEqual(h.posts().count, 3)
+        h.clock.now = h.clock.now.addingTimeInterval(2)
+        p2s.showStatusForTests(printingStatus(progress: 12))
+
+        h.store.forget(Self.a1Serial)
+        let a1Readded = h.store.addSessionForTests(
+            PrinterConfig(host: "127.0.0.1:1", serial: Self.a1Serial, name: "A1 Desk", modelCode: "N2S")
+        )
+        a1Readded.showStatusForTests(printingStatus(progress: 18))
+        h.clock.now = h.clock.now.addingTimeInterval(18)
+        a1Readded.showStatusForTests(printingStatus(progress: 19, issues: [flicker]))
+        XCTAssertEqual(h.posts().count, 4)
+
+        p2s.showStatusForTests(printingStatus(progress: 13, issues: [flicker]))
+        XCTAssertEqual(h.posts().count, 4)
     }
 
-    // MARK: - Notifier Subtitle, Category, Action Routing & Smart Navigation
+    @MainActor
+    func testPrinterStoreSmartTapNavigationAndNotifierContentContracts() {
+        let h = makeHarness()
+        defer { h.cleanup() }
 
-    func testNotifierContentAndCategoryForHMSPrintErrorAndGenericNotifications() {
+        let a1 = h.store.addSessionForTests(
+            PrinterConfig(host: "127.0.0.1:1", serial: Self.a1Serial, name: "A1 Desk", modelCode: "N2S")
+        )
+        let p2s = h.store.addSessionForTests(
+            PrinterConfig(host: "127.0.0.1:1", serial: Self.p2sSerial, name: "P2S Shop", modelCode: "N7")
+        )
+        h.store.select(Self.p2sSerial)
+
+        let flicker = PrinterIssue(id: Self.flickerCode, severity: .fatal, message: "Incompatible Studio", wikiURL: nil)
+        a1.showStatusForTests(printingStatus(progress: 10))
+        a1.showStatusForTests(printingStatus(progress: 11, issues: [flicker]))
+
+        // Verify category + content contracts.
         let category = Notifier.makeHMSIssueCategory()
         XCTAssertEqual(category.identifier, Notifier.hmsIssueCategoryIdentifier)
         XCTAssertEqual(category.actions.map(\.identifier), [Notifier.ignoreActionIdentifier])
         XCTAssertEqual(category.actions.first?.options, [])
 
         let hmsContent = Notifier.makeContent(
-            title: "A1 Desk: Error",
-            body: "Studio / Suite is not compatible with this device.",
-            issue: Notifier.IssuePayload(serial: Self.a1Serial, issueID: "hms_0500_0500_0001_0031")
+            title: h.posts()[0].title,
+            body: h.posts()[0].body,
+            issue: h.posts()[0].issue
         )
         XCTAssertEqual(hmsContent.subtitle, Self.flickerCode)
         XCTAssertEqual(hmsContent.categoryIdentifier, Notifier.hmsIssueCategoryIdentifier)
-        XCTAssertEqual(hmsContent.userInfo[Notifier.serialUserInfoKey] as? String, Self.a1Serial)
-        XCTAssertEqual(hmsContent.userInfo[Notifier.issueIDUserInfoKey] as? String, "hms_0500_0500_0001_0031")
-        XCTAssertEqual(hmsContent.userInfo[Notifier.hmsCodeUserInfoKey] as? String, Self.flickerCode)
 
-        // Non-HMS print error: no HMS subtitle or ignore category, but keeps serial + issueID for smart tap navigation.
         let printErrorContent = Notifier.makeContent(
             title: "Mini: Warning",
             body: "Spaghetti detected",
@@ -216,94 +387,35 @@ final class IssueNotificationTests: XCTestCase {
         )
         XCTAssertEqual(printErrorContent.subtitle, "")
         XCTAssertEqual(printErrorContent.categoryIdentifier, "")
-        XCTAssertEqual(printErrorContent.userInfo[Notifier.serialUserInfoKey] as? String, Self.a1Serial)
-        XCTAssertEqual(printErrorContent.userInfo[Notifier.issueIDUserInfoKey] as? String, "0300_8003")
         XCTAssertNil(printErrorContent.userInfo[Notifier.hmsCodeUserInfoKey])
 
-        // Non-issue notification (finished/paused/started/test): plain banner with no issue metadata.
         let finishedContent = Notifier.makeContent(title: "Print finished", body: "Benchy finished.")
         XCTAssertEqual(finishedContent.subtitle, "")
         XCTAssertEqual(finishedContent.categoryIdentifier, "")
         XCTAssertTrue(finishedContent.userInfo.isEmpty)
-    }
 
-    @MainActor
-    func testNotifierResponseRoutingForIgnoreOpenIssueDefaultAndDismiss() {
-        let notifier = Notifier()
-        var ignored: [(String, String)] = []
-        var openedIssues: [(String, String)] = []
-        var openedDefaultCount = 0
+        // Tap HMS banner while issue is still active -> selects A1 and opens .overview.
+        h.notifier.handleResponse(actionIdentifier: UNNotificationDefaultActionIdentifier, userInfo: hmsContent.userInfo)
+        XCTAssertEqual(h.store.selectedSerial, Self.a1Serial)
+        XCTAssertEqual(h.openedSections(), [.overview])
 
-        notifier.onIgnoreIssue = { ignored.append(($0, $1)) }
-        notifier.onOpenIssue = { openedIssues.append(($0, $1)) }
-        notifier.onOpenDefault = { openedDefaultCount += 1 }
+        // Transient 2s alert clears -> tapping banner selects A1 and opens .activity.
+        h.store.select(Self.p2sSerial)
+        h.clock.now = h.clock.now.addingTimeInterval(2)
+        a1.showStatusForTests(printingStatus(progress: 12))
+        h.notifier.handleResponse(actionIdentifier: UNNotificationDefaultActionIdentifier, userInfo: hmsContent.userInfo)
+        XCTAssertEqual(h.store.selectedSerial, Self.a1Serial)
+        XCTAssertEqual(h.openedSections(), [.overview, .activity])
 
-        let hmsContent = Notifier.makeContent(
-            title: "A1 Desk: Error",
-            body: "Studio / Suite is not compatible with this device.",
-            issue: Notifier.IssuePayload(serial: Self.a1Serial, issueID: Self.flickerCode)
-        )
+        // Tap non-issue notification -> opens .overview.
+        h.notifier.handleResponse(actionIdentifier: UNNotificationDefaultActionIdentifier, userInfo: finishedContent.userInfo)
+        XCTAssertEqual(h.openedSections(), [.overview, .activity, .overview])
 
-        // Clicking "Ignore This Alert" fires onIgnoreIssue with canonical code and does not open the window.
-        notifier.handleResponse(actionIdentifier: Notifier.ignoreActionIdentifier, userInfo: hmsContent.userInfo)
-        XCTAssertEqual(ignored.count, 1)
-        XCTAssertEqual(ignored.first?.0, Self.a1Serial)
-        XCTAssertEqual(ignored.first?.1, Self.flickerCode)
-        XCTAssertTrue(openedIssues.isEmpty)
-        XCTAssertEqual(openedDefaultCount, 0)
-
-        // Non-HMS print error cannot be ignored via the ignore action.
-        let printErrorContent = Notifier.makeContent(
-            title: "Mini: Warning",
-            body: "Spaghetti detected",
-            issue: Notifier.IssuePayload(serial: Self.a1Serial, issueID: "0300_8003")
-        )
-        notifier.handleResponse(actionIdentifier: Notifier.ignoreActionIdentifier, userInfo: printErrorContent.userInfo)
-        XCTAssertEqual(ignored.count, 1)
-
-        // Default tap on an issue notification routes to onOpenIssue.
-        notifier.handleResponse(actionIdentifier: UNNotificationDefaultActionIdentifier, userInfo: hmsContent.userInfo)
-        XCTAssertEqual(openedIssues.count, 1)
-        XCTAssertEqual(openedIssues.first?.0, Self.a1Serial)
-        XCTAssertEqual(openedIssues.first?.1, Self.flickerCode)
-
-        // Default tap on a non-issue notification routes to onOpenDefault (.overview).
-        notifier.handleResponse(actionIdentifier: UNNotificationDefaultActionIdentifier, userInfo: [:])
-        XCTAssertEqual(openedDefaultCount, 1)
-
-        // Dismissing a notification triggers no callback.
-        notifier.handleResponse(actionIdentifier: UNNotificationDismissActionIdentifier, userInfo: hmsContent.userInfo)
-        XCTAssertEqual(ignored.count, 1)
-        XCTAssertEqual(openedIssues.count, 1)
-        XCTAssertEqual(openedDefaultCount, 1)
-    }
-
-    func testSmartTapNavigationOpensOverviewWhileActiveAndActivityOnceCleared() {
-        let flicker = PrinterIssue(id: Self.flickerCode, severity: .fatal, message: "Incompatible Studio", wikiURL: nil)
-        let other = PrinterIssue(id: Self.filamentCode, severity: .serious, message: "Filament ran out", wikiURL: nil)
-
-        // Still active on the printer -> Overview (live alert banner).
-        XCTAssertEqual(
-            IssueNotificationPolicy.tapDestination(issueID: Self.flickerCode, activeIssues: [flicker]),
-            .overview
-        )
-        XCTAssertEqual(
-            IssueNotificationPolicy.tapDestination(issueID: "hms_0500_0500_0001_0031", activeIssues: [other, flicker]),
-            .overview
-        )
-
-        // Transient 2-second alert already vanished -> Activity (row + Ignore button).
-        XCTAssertEqual(
-            IssueNotificationPolicy.tapDestination(issueID: Self.flickerCode, activeIssues: []),
-            .activity
-        )
-        XCTAssertEqual(
-            IssueNotificationPolicy.tapDestination(issueID: Self.flickerCode, activeIssues: [other]),
-            .activity
-        )
-        XCTAssertEqual(
-            IssueNotificationPolicy.tapDestination(issueID: Self.flickerCode, activeIssues: nil),
-            .activity
-        )
+        // Dismiss action and non-HMS ignore action are ignored without side effects.
+        h.notifier.handleResponse(actionIdentifier: UNNotificationDismissActionIdentifier, userInfo: hmsContent.userInfo)
+        h.notifier.handleResponse(actionIdentifier: Notifier.ignoreActionIdentifier, userInfo: printErrorContent.userInfo)
+        XCTAssertEqual(h.openedSections(), [.overview, .activity, .overview])
+        XCTAssertNil(a1.config.ignoredIssues)
+        XCTAssertNotNil(p2s)
     }
 }

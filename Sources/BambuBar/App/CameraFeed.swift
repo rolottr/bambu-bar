@@ -2,6 +2,18 @@ import AppKit
 import CoreMedia
 import Observation
 
+/// Minimal surface interface `CameraFeed` drives, decoupled from `CameraView.swift` so non-UI tests can compile `PrinterStore`.
+@MainActor
+protocol CameraFeedSurface: AnyObject {
+    var feed: CameraFeed? { get set }
+    var isBehind: Bool { get set }
+    var isOnScreen: Bool { get }
+    func show(_ sample: CMSampleBuffer, keyframe: Bool)
+    func restart(from samples: [CMSampleBuffer])
+    func show(_ image: CGImage)
+    func clear()
+}
+
 /// One printer's camera, shared by every view that shows it.
 ///
 /// The stream runs while at least one `CameraSurfaceView` is on screen (a hidden window, a collapsed
@@ -30,7 +42,8 @@ final class CameraFeed {
 
     @ObservationIgnored private weak var session: PrinterSession?
     @ObservationIgnored private var client: CameraClient?
-    @ObservationIgnored private let surfaces = NSHashTable<CameraSurfaceView>.weakObjects()
+    @ObservationIgnored private let surfaces = NSHashTable<AnyObject>.weakObjects()
+    private var allSurfaces: [CameraFeedSurface] { surfaces.allObjects.compactMap { $0 as? CameraFeedSurface } }
     /// The stream since its last keyframe, to bring a new surface up to date.
     @ObservationIgnored private var sinceKeyframe: [CMSampleBuffer] = []
     @ObservationIgnored private var lastImage: CGImage?
@@ -44,7 +57,7 @@ final class CameraFeed {
 
     var isRunning: Bool { client != nil }
 
-    private var hasViewers: Bool { surfaces.allObjects.contains { $0.isOnScreen } }
+    private var hasViewers: Bool { allSurfaces.contains { $0.isOnScreen } }
 
     /// A print is under way and the setting is on: keep the stream warm even with nothing on screen.
     private var keepsWarm: Bool {
@@ -55,14 +68,14 @@ final class CameraFeed {
 
     // MARK: - Surfaces
 
-    func attach(_ surface: CameraSurfaceView) {
+    func attach(_ surface: CameraFeedSurface) {
         surfaces.add(surface)
         surface.feed = self
         surface.isBehind = true
         viewersChanged()
     }
 
-    func detach(_ surface: CameraSurfaceView) {
+    func detach(_ surface: CameraFeedSurface) {
         surfaces.remove(surface)
         if surface.feed === self { surface.feed = nil }
         viewersChanged()
@@ -70,7 +83,7 @@ final class CameraFeed {
 
     /// A surface appeared or disappeared on screen, a print started or ended, or the setting changed.
     func viewersChanged() {
-        for surface in surfaces.allObjects where surface.isBehind && surface.isOnScreen { catchUp(surface) }
+        for surface in allSurfaces where surface.isBehind && surface.isOnScreen { catchUp(surface) }
         if wanted {
             idleStop?.invalidate()
             idleStop = nil
@@ -129,7 +142,7 @@ final class CameraFeed {
         client = nil
         sinceKeyframe = []
         lastImage = nil
-        for surface in surfaces.allObjects {
+        for surface in allSurfaces {
             surface.clear()
             surface.isBehind = false
         }
@@ -210,8 +223,8 @@ final class CameraFeed {
 
     /// Surfaces to draw the newest frame on. Those off screen skip decoding and are marked to catch up later;
     /// one that is back on screen is caught up now, which already includes the newest frame.
-    private func onScreen() -> [CameraSurfaceView] {
-        surfaces.allObjects.filter { surface in
+    private func onScreen() -> [CameraFeedSurface] {
+        allSurfaces.filter { surface in
             guard surface.isOnScreen else {
                 surface.isBehind = true
                 return false
@@ -225,7 +238,7 @@ final class CameraFeed {
     }
 
     /// Brings a surface that missed frames up to date: the last still, or the video since its last keyframe.
-    private func catchUp(_ surface: CameraSurfaceView) {
+    private func catchUp(_ surface: CameraFeedSurface) {
         surface.isBehind = false
         if let lastImage { surface.show(lastImage) }
         surface.restart(from: sinceKeyframe)

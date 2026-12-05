@@ -43,6 +43,8 @@ public sealed class PrinterStore : Observable, IDisposable
     private readonly Services _services;
     private readonly SynchronizationContext _context;
     private readonly Discovery _discovery;
+    /// <summary>In-memory per-printer, per-issue repeat-notification cooldown (resets on app restart; OS notification
+    /// permission is checked inside the platform <see cref="INotifier.Post"/> implementation).</summary>
     private readonly IssueNotificationCooldown _issueCooldown = new();
     private readonly Func<DateTimeOffset> _clock;
     private readonly ObservableCollection<PrinterSession> _sessions = [];
@@ -902,12 +904,14 @@ public sealed class PrinterStore : Observable, IDisposable
         }
         if (notify && old is not null && old.State is JobState.Printing or JobState.Preparing && fresh.State == JobState.Paused && NotifyPaused)
             notifier.Post(prefix + Loc.T("Print paused"), $"{name}: {fresh.DetailText}", $"pause.{serial}");
-        if (notify && old is not null && (NotifyFailed || NotifyPaused))
-        {
-            var newIssue = _issueCooldown.NextIssueToNotify(serial, old.Issues, fresh.Issues, _clock());
-            if (newIssue is not null)
-                notifier.Post($"{session.Config.Name}: {newIssue.Severity.Title()}", newIssue.Message, $"{newIssue.Id}.{serial}");
-        }
+        var newIssue = _issueCooldown.NextIssueToNotify(
+            serial,
+            old?.Issues ?? [],
+            fresh.Issues,
+            _clock(),
+            canNotify: notify && old is not null && (NotifyFailed || NotifyPaused));
+        if (newIssue is not null)
+            notifier.Post($"{session.Config.Name}: {newIssue.Severity.Title()}", newIssue.Message, $"{newIssue.Id}.{serial}");
         if (historyChanged)
         {
             _services.History.Save(_history);

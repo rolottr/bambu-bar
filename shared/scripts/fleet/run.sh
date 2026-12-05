@@ -6,6 +6,9 @@
 #   SSDP=1 shared/scripts/fleet/run.sh     the printers also announce themselves, with names and models
 #   SERIAL_CASE=mixed shared/scripts/fleet/run.sh
 #                                          serials in another case in the settings file and announcements (fleet.py)
+#   HMS_FLICKER=1 shared/scripts/fleet/run.sh
+#                                          flash HMS_0500_0500_0001_0031 on A1 Desk (HMS_FLICKER_INTERVAL=20,
+#                                          HMS_FLICKER_DURATION=2; override either for faster testing)
 #   shared/scripts/fleet/run.sh --stop     stops the fleet
 set -euo pipefail
 

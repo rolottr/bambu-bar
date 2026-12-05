@@ -8,6 +8,13 @@ final class DemoDriver {
         case printing, preparing, paused, finished, failed, idle, offline, unconfigured
     }
 
+    /// True during scripted media runs (`--readme-frames` / `--store-media`), which feed frames manually.
+    static var isScriptedCapture: Bool {
+        let a = CommandLine.arguments
+        if a.contains("--readme-frames") { return true }
+        if let i = a.firstIndex(of: "--store-media"), i + 1 < a.count { return true }
+        return false
+    }
     static var requestedScenario: Scenario? {
         let args = CommandLine.arguments
         guard let i = args.firstIndex(of: "--demo") else { return nil }
@@ -93,7 +100,7 @@ final class DemoDriver {
         shape()
         emit()
         // README frames script every status themselves.
-        guard scenario == .printing || scenario == .preparing, !ReadmeFrames.isActive else { return }
+        guard scenario == .printing || scenario == .preparing, !Self.isScriptedCapture else { return }
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.advance() }
         }

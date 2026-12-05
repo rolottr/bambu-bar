@@ -149,11 +149,18 @@ final class PrinterStore {
         var isError: Bool
     }
 
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
     private let discovery = PrinterDiscovery()
-    private let notifier = Notifier()
+    private let notifier: Notifier
+    /// In-memory per-printer, per-issue repeat-notification cooldown (resets on app restart; OS notification
+    /// permission is checked inside `Notifier.post`).
     private var issueCooldown = IssueNotificationCooldown()
-    private let now: () -> Date = Date.init
+    private let now: () -> Date
+    private let persistsState: Bool
+    /// Routed by `AppDelegate` to `MainWindow.show(...)`; injectable for unit tests.
+    var onOpenSection: ((IssueNotificationPolicy.TapDestination) -> Void)?
+    /// Routed by `AppDelegate` to `CameraWindow.close(...)`; injectable for unit tests.
+    var onCloseCameraWindow: ((String) -> Void)?
     /// The reload requests, and whether the widgets answered them.
     private var widgetReloads = WidgetReloadPolicy.Requests()
     /// The status each printer had when the widgets were last asked to reload: what they show, for printers without
@@ -206,7 +213,16 @@ final class PrinterStore {
 
     private var lastRecordedCameraState: [String: CameraFeed.State] = [:]
 
-    private init() {
+    init(
+        defaults: UserDefaults = .standard,
+        notifier: Notifier = Notifier(),
+        now: @escaping () -> Date = Date.init,
+        persistsState: Bool = true
+    ) {
+        self.defaults = defaults
+        self.notifier = notifier
+        self.now = now
+        self.persistsState = persistsState
         // Assign @Observable backing storage directly so init() fires zero didSet side effects
         // (zero UserDefaults writes, zero notification prompts, zero widget snapshot writes).
         _menuBarStyle = MenuBarStyle(rawValue: defaults.string(forKey: Keys.menuBarStyle) ?? "") ?? .both
@@ -226,8 +242,8 @@ final class PrinterStore {
         notifier.onOpenIssue = { [weak self] serial, issueID in
             self?.openIssueNotification(serial: serial, issueID: issueID)
         }
-        notifier.onOpenDefault = {
-            MainWindow.show(.overview)
+        notifier.onOpenDefault = { [weak self] in
+            self?.onOpenSection?(.overview)
         }
     }
 
@@ -329,13 +345,19 @@ final class PrinterStore {
     }
 
     private func saveConfigs() {
-        guard !isDemo else { return }
+        guard !isDemo, persistsState else { return }
         if let data = try? JSONEncoder().encode(sessions.map(\.config)) { defaults.set(data, forKey: Keys.printers) }
+    }
+
+    /// Adds a wired `PrinterSession` without opening a live socket, for deterministic unit tests.
+    @discardableResult
+    func addSessionForTests(_ config: PrinterConfig) -> PrinterSession {
+        add(config)
     }
 
     @discardableResult
     private func add(_ config: PrinterConfig) -> PrinterSession {
-        let session = PrinterSession(config: config)
+        let session = PrinterSession(config: config, defaults: defaults)
         session.onPhase = { [weak self] session, phase in
             self?.recordPhase(session, phase: phase)
             // Reconnect attempts don't move the widget's link (WidgetReloadPolicy.link), so they cost no reloads; a
@@ -502,7 +524,7 @@ final class PrinterStore {
     /// A camera switch changed: a camera now off stops streaming and its window closes.
     private func cameraSettingsChanged() {
         for session in sessions {
-            if !session.showsCamera { CameraWindow.close(session.id) }
+            if !session.showsCamera { onCloseCameraWindow?(session.id) }
             session.camera.update()
         }
     }
@@ -510,7 +532,7 @@ final class PrinterStore {
     func forget(_ serial: String) {
         guard let session = session(serial) else { return }
         session.stop()
-        Keychain.removeAccessCode(for: serial)
+        if persistsState { Keychain.removeAccessCode(for: serial) }
         sessions.removeAll { $0.id == serial }
         issueCooldown.clear(serial: serial)
         if selectedSerial == serial { selectedSerial = sessions.first?.id }
@@ -739,7 +761,7 @@ final class PrinterStore {
     private func sanitizeActivityText(_ text: String) -> String {
         let serials = sessions.map(\.id) + discovered.map(\.serial)
         let hosts = sessions.map(\.config.host) + discovered.map(\.host)
-        let codes = sessions.compactMap(\.cameraAccessCode)
+        let codes = persistsState ? sessions.compactMap(\.cameraAccessCode) : []
         return ActivityLog.redact(text, serials: serials, hosts: hosts, accessCodes: codes)
     }
 
@@ -930,7 +952,7 @@ final class PrinterStore {
                                          outcome: .running, totalLayers: new.totalLayers,
                                          filamentColor: spool?.color, filamentMaterial: spool?.material,
                                          taskID: new.taskID, printerSerial: serial), at: 0)
-                HistoryStore.save(history)
+                if persistsState { HistoryStore.save(history) }
             }
             if notify, old != nil, notifyStarted {
                 notifier.post(title: prefix + String(localized: "Print started"), body: name, id: "start.\(serial)")
@@ -954,26 +976,25 @@ final class PrinterStore {
             }
             if job != history[index] {
                 history[index] = job
-                HistoryStore.save(history)
+                if persistsState { HistoryStore.save(history) }
             }
         }
         if notify, let old, old.state == .printing || old.state == .preparing, new.state == .paused, notifyPaused {
             notifier.post(title: prefix + String(localized: "Print paused"), body: "\(name): \(new.detailText)", id: "pause.\(serial)")
         }
-        if notify, let old, notifyFailed || notifyPaused {
-            if let issue = issueCooldown.nextIssueToNotify(
-                serial: serial,
-                oldIssues: old.issues,
-                newIssues: new.issues,
-                now: now()
-            ) {
-                notifier.post(
-                    title: "\(session.config.name): \(issue.severity.title)",
-                    body: issue.message,
-                    id: "\(issue.id).\(serial)",
-                    issue: Notifier.IssuePayload(serial: serial, issueID: issue.id)
-                )
-            }
+        if let issue = issueCooldown.nextIssueToNotify(
+            serial: serial,
+            oldIssues: old?.issues ?? [],
+            newIssues: new.issues,
+            now: now(),
+            canNotify: notify && old != nil && (notifyFailed || notifyPaused)
+        ) {
+            notifier.post(
+                title: "\(session.config.name): \(issue.severity.title)",
+                body: issue.message,
+                id: "\(issue.id).\(serial)",
+                issue: Notifier.IssuePayload(serial: serial, issueID: issue.id)
+            )
         }
     }
 
@@ -981,14 +1002,9 @@ final class PrinterStore {
         if let session = session(serial) {
             select(serial)
             let destination = IssueNotificationPolicy.tapDestination(issueID: issueID, activeIssues: session.status?.issues)
-            if destination == .overview {
-                Navigation.shared.addingPrinter = false
-                MainWindow.show(.overview)
-            } else {
-                MainWindow.show(.activity)
-            }
+            onOpenSection?(destination)
         } else {
-            MainWindow.show(.activity)
+            onOpenSection?(.activity)
         }
     }
 
@@ -1054,7 +1070,7 @@ final class PrinterStore {
     /// The extension's receipts say what the widgets really show, so a dropped reload is asked for again, spaced out.
     private func writeSnapshot(force: Bool, opened: Bool = false) {
         // Demo and developer sessions must never show up in the real widgets.
-        guard !isDemo, !holdsWidgetSnapshot else { return }
+        guard !isDemo, !holdsWidgetSnapshot, persistsState else { return }
         let fleet = fleet
         let now = Date()
         let key = fleet.printers.map { snap -> String in
