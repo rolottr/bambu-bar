@@ -24,7 +24,7 @@ unregister_once() {
 }
 
 still_registered() {
-  "$lsregister" -dump Bundle 2>/dev/null | WANT="$1" awk '
+  { "$lsregister" -dump Bundle 2>/dev/null || true; } | WANT="$1" awk '
     BEGIN {
       n = split(ENVIRON["WANT"], arr, "\n")
       for (i = 1; i <= n; i++) if (arr[i] != "") want[arr[i]] = 1
@@ -46,7 +46,7 @@ unregister_once "${targets[@]}"
 
 target_list=$(printf '%s\n' "${targets[@]}")
 gc_ran=0
-for _ in 1 2 3 4 5; do
+for attempt in 1 2 3 4 5; do
   remaining=("${(@f)$(still_registered "$target_list")}")
   remaining=(${remaining:#})
   (( ${#remaining} == 0 )) && exit 0
@@ -63,3 +63,9 @@ for _ in 1 2 3 4 5; do
   fi
   sleep 0.5
 done
+
+remaining=("${(@f)$(still_registered "$target_list")}")
+remaining=(${remaining:#})
+if (( ${#remaining} > 0 )); then
+  printf 'warning: Launch Services still reports after retries: %s\n' "${remaining[@]}" >&2
+fi

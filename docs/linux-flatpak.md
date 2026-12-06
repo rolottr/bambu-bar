@@ -2,7 +2,7 @@
 
 ## Quick install
 
-**Check the release first.** Look for the file ending in `linux-x64.flatpak` under **Assets**. If the release has only macOS and Windows downloads, the Linux build is available from source on the `linux` branch. [GitHub Releases](https://github.com/rolottr/bambu-bar/releases) · [Build from source](linux.md#build-locally-on-linux)
+**Check the release first.** Look for the file ending in `linux-x64.flatpak` under **Assets**. If the release only carries the native `.deb`/Arch Linux packages (without a prebuilt `.flatpak`), build the Flatpak locally from source. [GitHub Releases](https://github.com/rolottr/bambu-bar/releases) · [Build from source](linux.md#build-locally-on-linux)
 
 - **GNOME** — If GNOME Software already has Flatpak support, download the `.flatpak`, open it with **Software**, and select **Install**. Launch **Bambu Bar** from the app grid. On stock Ubuntu, GNOME Software with the Flatpak plugin needs a one-time setup. [Ubuntu setup](https://flathub.org/en/setup/Ubuntu)
 - **Kubuntu / KDE Plasma** — Discover with its Flatpak backend can install the same download. Before launching, install the [native Plasma window package](#kde-plasma-66).

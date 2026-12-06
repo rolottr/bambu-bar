@@ -1,6 +1,6 @@
 # Bambu Bar
 
-[bambubar.app](https://bambubar.app) · [Download signed Mac & Windows builds ($9.99 Supporter license)](https://bambubar.app/download) · [Linux releases](https://github.com/rolottr/bambu-bar/releases/latest)
+[bambubar.app](https://bambubar.app) · [Download signed & notarized macOS builds and Windows installers ($9.99 Supporter license)](https://bambubar.app/download) · [Linux releases](https://github.com/rolottr/bambu-bar/releases/latest)
 
 ![Bambu Bar window touring three pages: the Printer page with a turning 3D P2S printing in gold PLA Silk+ at 65% with time left, controls, temperatures and fans; the Filament page with Bambu Lab spools by colour name and grams left, a SUNLU spool and the external spool; and All Printers, six printers with the paused one first](.github/assets/showcase.webp)
 
@@ -12,7 +12,7 @@
 
 Bambu Bar is a native desktop monitor for **macOS 26+**, **Windows 10 & 11 (x64 and ARM64)**, and **Linux (Ubuntu GNOME 50, Kubuntu KDE Plasma 6.6, and Omarchy 4.5)** that shows live print progress, time left, nozzle/bed/chamber temperatures, AMS filament spools in grams, a floating always-on-top live camera (`⌘K` / `Ctrl+K`), desktop widgets, multi-printer status (**All Printers**), and native print notifications (finished, failed, paused, HMS errors) over your local network — without keeping Bambu Studio open or hosting a server. Works in both Cloud Mode and LAN Only Mode with no Bambu Lab account, cloud, or telemetry.
 
-MIT-licensed open source — anyone can [build from source](#building-from-source) on macOS, Windows, or Linux. Prebuilt native **Linux** packages are available on [GitHub Releases](https://github.com/rolottr/bambu-bar/releases/latest) (and Polar). Prebuilt signed & notarized **macOS** and **Windows** builds — along with automatic in-app updates and the Hero Supporter badge (one-time **$9.99 USD** Supporter license covering 2 devices across Mac, Windows, and Linux) — are available at [bambubar.app/download](https://bambubar.app/download); the Mac App Store edition is distributed separately.
+MIT-licensed open source — anyone can [build from source](#building-from-source) on macOS, Windows, or Linux. Prebuilt native **Linux** packages are available on [GitHub Releases](https://github.com/rolottr/bambu-bar/releases/latest) (and Polar). Prebuilt **signed & notarized macOS builds and Windows installers** — along with automatic in-app updates and the Hero Supporter badge (one-time **$9.99 USD** Supporter license covering 2 devices across Mac, Windows, and Linux) — are available at [bambubar.app/download](https://bambubar.app/download); the Mac App Store edition is distributed separately.
 
 - **macOS:** Native Swift & SwiftUI menu bar app + desktop widgets (Developer ID signed and notarized). See [Getting started](#getting-started).
 - **Windows:** Native system tray app + desktop widgets for Windows 10 & 11 (x64 / ARM64). See [Windows](#windows).

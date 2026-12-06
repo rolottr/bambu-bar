@@ -27,7 +27,7 @@ has() {
   print -r -- "$ASSETS" | grep -qx -- "$1" || problems+=("GitHub release $TAG is missing $1")
 }
 
-if [[ -z "${NO_LINUX:-}" ]]; then
+if [[ "${NO_LINUX:-0}" != 1 ]]; then
   has "bambu-bar-gnome_${VERSION}-1_amd64.deb"
   has "bambu-bar-plasma_${VERSION}-1_amd64.deb"
   has "bambu-bar-bin-${VERSION}-1-x86_64.pkg.tar.zst"
@@ -40,12 +40,12 @@ if ! print -r -- "$ASSETS" | grep -qE '^rainmeter-.*-source\.zip$'; then
   problems+=("GitHub release $TAG is missing rainmeter-<ver>-source.zip (GPL-2.0 source offer)")
 fi
 
-# Guardrail: macOS/Windows prebuilt binaries, their checksums, and appcast.xml must never be attached to GitHub Releases.
+# Guardrail: macOS/Windows prebuilt binaries, checksums, release metadata, and appcast.xml must never be attached to GitHub Releases.
 while IFS= read -r asset; do
   [[ -n "$asset" ]] || continue
   case "$asset" in
-    *-macos.zip|*-macos.zip.*|*-windows-*.exe|*-windows-*.exe.*|appcast.xml)
-      problems+=("forbidden GitHub Release asset on $TAG: $asset (macOS/Windows binaries and appcast.xml are distributed exclusively via Polar and https://bambubar.app/appcast.xml)")
+    *-macos.*|*-windows*|appcast.xml)
+      problems+=("forbidden GitHub Release asset on $TAG: $asset (macOS/Windows binaries, release metadata, and appcast.xml are distributed exclusively via Polar and https://bambubar.app/appcast.xml)")
       ;;
   esac
 done <<< "$ASSETS"
