@@ -44,8 +44,8 @@ fi
 
 CONFIG=Release ARCH=universal "$ROOT/scripts/build.sh"
 APP="$ROOT/build/App.noindex/Bambu Bar.app"
-# The DerivedData product too: packaging can register it again after build.sh unregistered it (seen on CI), and
-# check-one-copy.sh below would count it as a second copy.
+# Include the DerivedData path too: build.sh removes it right after staging, and
+# unregister-build-apps.sh cleanly handles both existing and already-deleted paths.
 BUILD_APPS=("$APP" "$ROOT/build/DerivedData.noindex/Build/Products/Release/Bambu Bar.app")
 trap '"$ROOT/scripts/unregister-build-apps.sh" "${BUILD_APPS[@]}" || true' EXIT
 VERSION=$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")

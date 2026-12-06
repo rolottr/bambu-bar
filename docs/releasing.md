@@ -1,26 +1,26 @@
 # Releasing Bambu Bar
 
-Every version ships from the same commit on `main`: the Mac on two channels, which differ only in what the
-`APP_STORE` compilation condition leaves out, plus Windows (x64 and ARM64) and Linux packages on GitHub beside the
-Mac zip. One version line (`MARKETING_VERSION` in `project.yml`), one GitHub release (`v<version>`), and one
-`appcast.xml` for macOS and Windows.
+Every version ships from the same commit on `main` (`MARKETING_VERSION` in `project.yml`):
 
-The release marked **latest** must always have the Mac zip and an `appcast.xml` with a Mac item for its version:
-every installed Mac copy updates from `releases/latest`. `scripts/check-release.sh` checks that (and, since every
-release ships both platforms, both Windows installers and their items) before a release becomes latest.
+- **Direct macOS & Windows (Polar-only, effective `v3.1.2+`):** prebuilt macOS ZIPs and Windows installers (x64 and ARM64) are distributed exclusively via Polar (`https://bambubar.app/download`) and served to active Hero Supporters via `https://bambubar.app/appcast.xml` and `https://bambubar.app/api/updates/download`. **Never** attach macOS zips, Windows `.exe` installers, their `.sha256` files, or `appcast.xml` to GitHub Releases.
+- **GitHub Releases (`v<version>`):** host the 5 native Linux packages (`bambu-bar-gnome_<ver>-1_amd64.deb`, `bambu-bar-plasma_<ver>-1_amd64.deb`, `bambu-bar-bin-<ver>-1-x86_64.pkg.tar.zst`, `Bambu-Bar-<ver>-omarchy-x86_64.tar.zst`, `bambu-bar-bin-<ver>-1-aur.tar.gz`), `SHA256SUMS`, and `rainmeter-<ver>-source.zip` (the GPL-2.0 source offer for bundled Rainmeter).
+- **Polar Linux downloads:** mirror the 5 native Linux packages, keeping only the latest version's 5 files (+ `README.md`) enabled; archive older Linux versions on each release.
+- **Mac App Store:** built from the same commit with the `APP_STORE` compilation condition and distributed separately via App Store Connect.
+
+`scripts/check-release.sh v<version>` enforces this policy before marking a GitHub Release `--latest`: it verifies all Linux packages, `SHA256SUMS`, and `rainmeter-<ver>-source.zip` on GitHub, fails if any forbidden Mac/Windows binary, checksum, or `appcast.xml` is attached to GitHub, and verifies that the live `https://bambubar.app/appcast.xml` feed contains signed `macos`, `windows-x64`, and `windows-arm64` items pointing to `https://bambubar.app/api/updates/download`.
 
 Windows: see [windows.md](windows.md) for the build. CI builds both installers on every push; the release takes them
-from the run of the tagged commit. Updates on Windows come from the same `appcast.xml` (one item per architecture,
-`sparkle:os="windows-x64"` / `"windows-arm64"` on the enclosure, which Sparkle on the Mac skips), with the same
-supporter-license rule and the same signing key.
+from the run of the tagged commit. Updates on Windows come from the same `https://bambubar.app/appcast.xml` feed (one
+item per architecture, `sparkle:os="windows-x64"` / `"windows-arm64"` on the enclosure, which Sparkle on the Mac skips),
+with the same supporter-license rule and the same EdDSA signing key.
 
-| | GitHub (direct download) | Mac App Store |
+| | Direct (Polar / bambubar.app) | Mac App Store |
 | --- | --- | --- |
 | Target / scheme | `BambuBar` / BambuBar | `BambuBarAppStore` / BambuBar App Store |
 | Built by | `scripts/build.sh` + `scripts/package.sh` | `scripts/appstore.sh` |
 | Signing | Developer ID, Hardened Runtime, notarized by Apple | Apple Distribution (Xcode automatic signing), sandboxed |
 | Polar supporter license | Included: "Support this project", Manage License…, Hero Supporter badge | Compiled out (checked by `scripts/check-appstore-licensing.sh`) |
-| Updates | Sparkle (macOS) and `BambuBar.Core.Updates` (Windows), gated on an active Hero Supporter license: unlicensed copies make zero update checks; active Hero Supporters check `https://bambubar.app/appcast.xml` once a day without license headers and download signed updates via `https://bambubar.app/api/updates/download`. Existing 3.0.x Mac and 3.0.x Windows copies bridge to `3.1.0` from GitHub's `releases/latest/download/appcast.xml`. | The Mac App Store |
+| Updates | Sparkle (macOS) and `BambuBar.Core.Updates` (Windows), gated on an active Hero Supporter license: unlicensed copies make zero update checks; active Hero Supporters check `https://bambubar.app/appcast.xml` once a day without license headers and download signed updates via `https://bambubar.app/api/updates/download`. | The Mac App Store |
 | Settings, access codes | `~/Library/Preferences/dev.rolottr.BambuBar.plist`; data-protection keychain when a Developer ID provisioning profile is embedded, otherwise transparent fallback to login keychain (read-once in-process cache) | `~/Library/Containers/dev.rolottr.BambuBar`, data-protection keychain only (never reads or deletes login-keychain items; the two editions don't share codes) |
 | Bambu Studio's codes | Read directly | Read after the person picks its folder |
 
@@ -34,7 +34,7 @@ itself (Polar checkout, activation, offline grace) is described in the README's 
    command-line builds don't update `shared/Localizable.xcstrings`, so new text would otherwise ship in English. It
    fails on strings missing from the catalog, unused, or not in every language. Text built as a plain `String` doesn't
    reach it; give it `String(localized:)`.
-2. **Direct macOS (Polar + Sparkle + GitHub):**
+2. **Direct macOS & Windows (Polar + `bambubar.app/appcast.xml`) and GitHub Release (Linux + Rainmeter source):**
    - `NOTARY_PROFILE=notary scripts/package.sh` builds a universal Release bundle signed with Developer ID
      (`PCZ6F8Q9DZ`), runs `strip -S` and release guards (`check-updater.sh`, `check-direct-licensing.sh`,
      `check-release-harness.sh`), notarizes and staples it, writes `build/Bambu-Bar-<version>-macos.zip` and its
@@ -57,40 +57,36 @@ itself (Polar checkout, activation, offline grace) is described in the README's 
      embedded as `Contents/embedded.provisionprofile` in `scripts/build.sh`, and paired with `keychain-access-groups`,
      `BambuBar.entitlements` intentionally omits `keychain-access-groups` and `Keychain.swift` falls back to the
      login keychain with a read-once in-process cache.
-   - **Polar File Downloads sync:** upload the exact `Bambu-Bar-<version>-macos.zip`, `Bambu-Bar-<version>-windows-x64.exe`,
-     and `Bambu-Bar-<version>-windows-arm64.exe` (matching the exact filenames and bytes recorded in `.release.txt`,
-     never re-zipped or re-signed after computing the EdDSA signatures) to the Bambu Bar Polar product's File Downloads
-     benefit and keep earlier versions enabled.
-   - **Website & shared appcast feed:** add the macOS metadata from `build/Bambu-Bar-<version>-macos.release.txt` and
-     the Windows x64/ARM64 metadata from `build/Bambu-Bar-<version>-windows.release.txt` (written by `scripts/appcast.sh`)
-     to the website's `releases.ts` so `https://bambubar.app/appcast.xml` publishes the macOS, `windows-x64`, and
-     `windows-arm64` items and `https://bambubar.app/api/updates/download` serves the Polar-backed downloads to active
-     supporters. Verify `curl -s https://bambubar.app/appcast.xml` lists all three items for the new version and
-     `curl -si "https://bambubar.app/api/updates/download?version=<version>"` (plus the Windows `os=windows-x64` and
-     `os=windows-arm64` variants) returns `401` without license headers.
    - Push the commit and wait for CI to pass on it. `scripts/windows-artifacts.sh` downloads that run's Windows
      installers (`build/Bambu-Bar-<version>-windows-x64.exe`, `-arm64.exe`, their `.sha256`) and the Rainmeter
-     source zip; it refuses a failed run or another version. When code signing exists (ledger §9), sign both
-     installers with Authenticode here, and write their `.sha256` again.
-   - `gh release create v<version> --latest=false` with the Mac zip, both Windows installers, the three checksums,
-     `rainmeter-<ver>-source.zip` (the GPL source offer for the Rainmeter the Windows app bundles), and the Linux
-     packages from [Linux release assets](#linux-release-assets).
-   - **Mandatory GitHub bridge appcast (`UPLOAD=1 scripts/appcast.sh`):** required for `3.1.0` (the bridge release)
-     and every release marked GitHub `--latest` while `3.0.x` copies remain in the wild (enforced by
-     `scripts/check-release.sh`). Every existing `3.0.x` Mac copy and every existing `3.0.x` Windows copy reads
-     `https://github.com/rolottr/bambu-bar/releases/latest/download/appcast.xml` and sends no `X-BambuBar-*` headers,
-     so each `--latest` GitHub `appcast.xml` keeps GitHub release asset enclosures for both macOS
-     (`Bambu-Bar-<version>-macos.zip`) and Windows (`Bambu-Bar-<version>-windows-x64.exe`,
-     `Bambu-Bar-<version>-windows-arm64.exe`). From `3.1.0` onward, active Hero Supporters on both macOS and Windows
-     check `https://bambubar.app/appcast.xml` without license headers and download via gated
-     `https://bambubar.app/api/updates/download` (unlicensed copies make zero update checks).
-   - **Pre-ship 3.0.x bridge verification:** on both macOS and Windows, install a `3.0.x` copy, run **Check for
-     Updates…** against the staged GitHub bridge feed/release, and confirm it bridges cleanly to `3.1.0` with the
-     supporter license and printer access codes intact (no Keychain ACL prompt, no new Polar activation slot consumed).
-   - **Pre-`--latest` live website feed gate (required before marking `3.1.0` `--latest`):** confirm
-     `curl -sf https://bambubar.app/appcast.xml` returns HTTP `200` and includes macOS, `windows-x64`, and
-     `windows-arm64` items for `<version>` alongside the GitHub bridge `appcast.xml`.
-   - `scripts/check-release.sh v<version> && gh release edit v<version> --latest`.
+     source zip (`rainmeter-<ver>-source.zip`); it refuses a failed run or another version. When code signing exists
+     (ledger §9), sign both installers with Authenticode here, and write their `.sha256` again.
+   - Run `scripts/appcast.sh` to EdDSA-sign both Windows installers with the shared Sparkle key and write
+     `build/Bambu-Bar-<version>-windows.release.txt` (exact sizes, SHA-256s, EdDSA signatures, and
+     `https://bambubar.app/api/updates/download?version=<version>&os=windows-{x64,arm64}` URLs), plus an optional local
+     preview `build/appcast.xml`. This does not require a GitHub release; `UPLOAD=1` is rejected because `appcast.xml`
+     is served exclusively by `https://bambubar.app/appcast.xml` and must never be attached to GitHub Releases.
+   - **Polar File Downloads sync:**
+     - Upload the exact `Bambu-Bar-<version>-macos.zip`, `Bambu-Bar-<version>-windows-x64.exe`, and
+       `Bambu-Bar-<version>-windows-arm64.exe` (matching the exact filenames and bytes recorded in `.release.txt`, never
+       re-zipped or re-signed after computing the EdDSA signatures) to the macOS/Windows Polar File Downloads benefit,
+       keeping earlier versions enabled so historical update URLs stay valid.
+     - Upload the 5 native Linux packages from [Linux release assets](#linux-release-assets) to the Linux Polar File
+       Downloads benefit, keeping only the latest version's 5 Linux files (+ `README.md`) enabled and archiving older
+       Linux versions.
+   - **Website & live appcast feed (`https://bambubar.app/appcast.xml`):** add the macOS metadata from
+     `build/Bambu-Bar-<version>-macos.release.txt` and the Windows x64/ARM64 metadata from
+     `build/Bambu-Bar-<version>-windows.release.txt` to the website's `releases.ts`, deploy the website, and verify
+     `curl -fsSL https://bambubar.app/appcast.xml` lists signed `macos`, `windows-x64`, and `windows-arm64` items for
+     the new version and `curl -si "https://bambubar.app/api/updates/download?version=<version>"` (plus the
+     `&os=windows-x64` and `&os=windows-arm64` variants) returns `401` without license headers.
+   - **GitHub Release (`v<version>`):** run `gh release create v<version> --latest=false` with ONLY the 5 native Linux
+     packages, `SHA256SUMS`, and `rainmeter-<ver>-source.zip` (the GPL-2.0 source offer for the Rainmeter bundled in the
+     Windows app). Never attach macOS zips, Windows `.exe` installers, their `.sha256` files, or `appcast.xml`.
+   - **Pre-`--latest` release gate:** run `scripts/check-release.sh v<version> && gh release edit v<version> --latest`
+     (pass `SKIP_APPCAST=1` if checking GitHub Linux assets prior to the website deploy). This verifies the GitHub
+     Linux + Rainmeter assets, rejects any forbidden Mac/Windows/appcast attachment on GitHub, and verifies all three
+     signed items on live `https://bambubar.app/appcast.xml`.
    - Tag the commit (`v<version>`, annotated) and push the tag.
 3. **App Store:**
    - Ensure the pre-push guard is installed (`scripts/install-hooks.sh`) so `main-appstore` can never be pushed.
@@ -105,7 +101,7 @@ itself (Polar checkout, activation, offline grace) is described in the README's 
 
 ## Linux release assets
 
-All Linux packages publish onto the single unified `v<version>` GitHub release alongside the macOS and Windows assets (no separate `linux-v<version>-<pkgrel>` pre-release tag). Run `scripts/check-release.sh v<version>` to verify the macOS, Windows, and Linux assets (and signed appcast items) before marking `v<version>` `--latest`. See [Linux installation](../LINUX.md) for desktop-specific downloads.
+All 5 native Linux packages + `SHA256SUMS` publish onto the `v<version>` GitHub release alongside `rainmeter-<ver>-source.zip` (no separate `linux-v<version>-<pkgrel>` pre-release tag; macOS and Windows binaries ship exclusively via Polar and `https://bambubar.app/appcast.xml`). The same 5 Linux packages are mirrored to Polar Linux downloads, where only the latest version's files (+ `README.md`) remain enabled and older versions are archived. Run `scripts/check-release.sh v<version>` before marking `v<version>` `--latest`. See [Linux installation](../LINUX.md) for desktop-specific downloads.
 
 ### Native GitHub downloads
 
@@ -131,9 +127,9 @@ Before publication, build the tagged source on the GNOME, KDE and Omarchy hosts;
 
 | Version | Channel | Build | Commit | Date | Status |
 | --- | --- | --- | --- | --- | --- |
-| 3.1.2 | GitHub (Mac) | 202612041541 | `v3.1.2` | 2026-12-04 | Published, latest unified release; zip SHA-256 `f61be91daaa85b731d18a194cb1f92aa631c4b04f798961fd3dc7db48fc0facf`; GitHub bridge `appcast.xml` attached (`3.1.0+` supporters read `bambubar.app/appcast.xml`) |
-| 3.1.2 | GitHub (Windows) | CI run 47356506620 | `v3.1.2` | 2026-12-04 | Published, unsigned; x64 SHA-256 `2711e45fed4bdfa20fdd07deb4c91fbf27d5c1d326dad7d05481f82ce8b37fd4`, ARM64 SHA-256 `c1dc9d8d6f48fb916bded53fad75d746ee61acb0747e94410f6105f2fc5ffc85`; with `rainmeter-5.0.0.5293-source.zip` |
-| 3.1.2 | GitHub (Linux) | Local builds on the GNOME, KDE and Omarchy VMs | `v3.1.2` | 2026-12-04 | Published in unified `v3.1.2` release; GNOME .deb, Plasma .deb, Omarchy pacman package, source payload, and AUR recipe; digests in `SHA256SUMS` |
+| 3.1.2 | Polar (Mac) | 202612041541 | `v3.1.2` | 2026-12-04 | Published; zip SHA-256 `f61be91daaa85b731d18a194cb1f92aa631c4b04f798961fd3dc7db48fc0facf`; migrated off GitHub Releases to Polar-only distribution + `https://bambubar.app/appcast.xml` on 2026-12-05 |
+| 3.1.2 | Polar (Windows) | CI run 47356506620 | `v3.1.2` | 2026-12-04 | Published, unsigned; x64 SHA-256 `2711e45fed4bdfa20fdd07deb4c91fbf27d5c1d326dad7d05481f82ce8b37fd4`, ARM64 SHA-256 `c1dc9d8d6f48fb916bded53fad75d746ee61acb0747e94410f6105f2fc5ffc85`; migrated off GitHub Releases to Polar-only distribution + `https://bambubar.app/appcast.xml` on 2026-12-05 (`rainmeter-5.0.0.5293-source.zip` remains on GitHub `v3.1.2`) |
+| 3.1.2 | GitHub + Polar (Linux) | Local builds on the GNOME, KDE and Omarchy VMs | `v3.1.2` | 2026-12-04 | Published in `v3.1.2` GitHub release (and Polar Linux downloads); GNOME .deb, Plasma .deb, Omarchy pacman package, source payload, and AUR recipe; digests in `SHA256SUMS` |
 | 3.1.2 | App Store | 20261204.1543 | `v3.1.2` | 2026-12-04 | Archived and exported locally; not uploaded |
 | 3.1.1 | GitHub (Mac) | 202611301409 | `v3.1.1` | 2026-11-30 | Published, latest unified release; zip SHA-256 `834871f2c198a9b33cdfcc51785343459838e929812af60fddbe422e3d5d5024`; GitHub bridge `appcast.xml` attached (`3.1.0+` supporters read `bambubar.app/appcast.xml`) |
 | 3.1.1 | GitHub (Windows) | CI run 46423939977 | `v3.1.1` | 2026-11-30 | Published, unsigned; x64 SHA-256 `72719bf64960a4da9a4c91b85d3b75170dcd543ab41f00085d63fadce5d40433`, ARM64 SHA-256 `745184cd802620a4bdeee9ba29b9f00004459249c6b242fc93ab114dda2cdf0a`; with `rainmeter-5.0.0.5293-source.zip` |

@@ -45,7 +45,8 @@ fi
 "$ROOT/scripts/generate.sh"
 
 echo "==> xcodebuild ($CONFIG)"
-build_apps=("$DERIVED/Build/Products/$CONFIG/Bambu Bar.app" "$APP")
+DERIVED_APP="$DERIVED/Build/Products/$CONFIG/Bambu Bar.app"
+build_apps=("$DERIVED_APP" "$APP")
 trap '"$ROOT/scripts/unregister-build-apps.sh" "${build_apps[@]}"' EXIT
 xcodebuild -project BambuBar.xcodeproj -scheme BambuBar -configuration "$CONFIG" \
   -derivedDataPath "$DERIVED" -destination 'generic/platform=macOS' \
@@ -56,7 +57,13 @@ xcodebuild -project BambuBar.xcodeproj -scheme BambuBar -configuration "$CONFIG"
 
 rm -rf "$APP"
 mkdir -p "${APP:h}"
-ditto "$DERIVED/Build/Products/$CONFIG/Bambu Bar.app" "$APP"
+ditto "$DERIVED_APP" "$APP"
+# Unregister and remove the intermediate DerivedData bundle right after staging into App.noindex
+# so Launch Services on macOS 26 cannot keep or asynchronously re-register it.
+# (Sparkle CLI tools live under DerivedData.noindex/SourcePackages, not Build/Products.)
+"$ROOT/scripts/unregister-build-apps.sh" "$DERIVED_APP"
+rm -rf "$DERIVED_APP"
+"$ROOT/scripts/unregister-build-apps.sh" "$DERIVED_APP"
 
 WIDGET="$APP/Contents/PlugIns/BambuBarWidget.appex"
 SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"

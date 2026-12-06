@@ -1,6 +1,6 @@
 # Bambu Bar
 
-[bambubar.app](https://bambubar.app) · [Support the project for $9.99](https://bambubar.app/download) to enable automatic updates and receive the Hero Supporter badge.
+[bambubar.app](https://bambubar.app) · [Download signed Mac & Windows builds ($9.99 Supporter license)](https://bambubar.app/download) · [Linux releases](https://github.com/rolottr/bambu-bar/releases/latest)
 
 ![Bambu Bar window touring three pages: the Printer page with a turning 3D P2S printing in gold PLA Silk+ at 65% with time left, controls, temperatures and fans; the Filament page with Bambu Lab spools by colour name and grams left, a SUNLU spool and the external spool; and All Printers, six printers with the paused one first](.github/assets/showcase.webp)
 
@@ -12,7 +12,7 @@
 
 Bambu Bar is a native desktop monitor for **macOS 26+**, **Windows 10 & 11 (x64 and ARM64)**, and **Linux (Ubuntu GNOME 50, Kubuntu KDE Plasma 6.6, and Omarchy 4.5)** that shows live print progress, time left, nozzle/bed/chamber temperatures, AMS filament spools in grams, a floating always-on-top live camera (`⌘K` / `Ctrl+K`), desktop widgets, multi-printer status (**All Printers**), and native print notifications (finished, failed, paused, HMS errors) over your local network — without keeping Bambu Studio open or hosting a server. Works in both Cloud Mode and LAN Only Mode with no Bambu Lab account, cloud, or telemetry.
 
-MIT-licensed open source. Download free builds from [GitHub Releases](https://github.com/rolottr/bambu-bar/releases/latest), or buy the optional one-time **$9.99 USD Supporter license** at [bambubar.app/download](https://bambubar.app/download) (covers 2 devices across Mac, Windows, and Linux with automatic in-app updates and the Hero Supporter badge; the Mac App Store edition is distributed separately).
+MIT-licensed open source — anyone can [build from source](#building-from-source) on macOS, Windows, or Linux. Prebuilt native **Linux** packages are available on [GitHub Releases](https://github.com/rolottr/bambu-bar/releases/latest) (and Polar). Prebuilt signed & notarized **macOS** and **Windows** builds — along with automatic in-app updates and the Hero Supporter badge (one-time **$9.99 USD** Supporter license covering 2 devices across Mac, Windows, and Linux) — are available at [bambubar.app/download](https://bambubar.app/download); the Mac App Store edition is distributed separately.
 
 - **macOS:** Native Swift & SwiftUI menu bar app + desktop widgets (Developer ID signed and notarized). See [Getting started](#getting-started).
 - **Windows:** Native system tray app + desktop widgets for Windows 10 & 11 (x64 / ARM64). See [Windows](#windows).
@@ -59,7 +59,7 @@ It talks to the printer directly over your network, the same way Bambu Studio do
 
 ### Install and connect
 
-1. Get the ZIP from the latest GitHub release, unzip it, and move **Bambu Bar.app** to Applications. No license is needed to use the app. To enable automatic update checks and automatic updates, [support the project for $9.99](https://bambubar.app/download) and enter your key in **Bambu Bar → Manage License…**. The Mac App Store edition is distributed separately.
+1. Download the signed and notarized macOS ZIP from [bambubar.app/download](https://bambubar.app/download) (or [build from source](#building-from-source)), unzip it, and move **Bambu Bar.app** to Applications. Printer monitoring works without a license; enter your supporter key in **Bambu Bar → Manage License…** to enable automatic in-app updates and the Hero Supporter badge. The Mac App Store edition is distributed separately.
 2. Open it. The window lists the printers it finds on your network; pick yours. Not listed? Open **Enter address manually** and type the printer's IP address (printer screen → **Settings → Network**); Bambu Bar reads the serial number from the printer. When macOS asks whether Bambu Bar may find devices on your local network, click **Allow**: without it the app can't see or reach any printer, and it says so with a button to the right switch in System Settings.
 3. The **access code** usually fills itself in: if Bambu Studio or OrcaSlicer on this Mac has used the printer, Bambu Bar reads the code from its settings. Slicer on another Mac? Drop that Mac's `~/Library/Application Support/BambuStudio/BambuStudio.conf` onto the setup page. Otherwise read it off the printer: **Settings → Network** on its screen shows the 8-character **Access Code**.
 4. Click **Connect**. The menu bar starts showing progress as soon as the printer reports in.
@@ -71,17 +71,17 @@ Closing the window keeps Bambu Bar running in the menu bar without a Dock icon. 
 ### Windows
 
 - **Requirements:** Windows 10 version 1903 or later, or Windows 11, on x64 or ARM64, and a Bambu Lab printer on the same local network as the PC.
-- **Install:** get `Bambu-Bar-<version>-windows-x64.exe` (most PCs) or `…-windows-arm64.exe` (ARM PCs such as Snapdragon laptops) from the latest GitHub release and run it. It installs for your user account only, without administrator rights. The installers aren't code signed yet, so SmartScreen may say "Windows protected your PC": click **More info**, then **Run anyway**.
+- **Install:** download `Bambu-Bar-<version>-windows-x64.exe` (most PCs) or `…-windows-arm64.exe` (ARM PCs such as Snapdragon laptops) from [bambubar.app/download](https://bambubar.app/download) (or [build from source](docs/windows.md)) and run it. It installs for your user account only, without administrator rights. The installers aren't code signed yet, so SmartScreen may say "Windows protected your PC": click **More info**, then **Run anyway**.
 - **Tray icon:** Bambu Bar lives in the notification area. If Windows hides the icon under the **^** arrow, drag it onto the taskbar to keep it in sight. A click opens the panel; the window has the same pages as on the Mac, with **Tray** in place of Menu Bar.
 - **Setup** works as on the Mac: pick a printer the app finds, and the access code comes from Bambu Studio or OrcaSlicer on the PC when they have used the printer. If Windows Firewall asks, allow Bambu Bar on private networks; when the firewall keeps the printers' announcements out, the search says so.
 - **Desktop widgets** are drawn by a private copy of [Rainmeter](https://www.rainmeter.net) that comes with the app (nothing else to install; a Rainmeter you use yourself is left alone). Add them from the **Widgets** page. On Windows 10 on ARM the widgets don't run, as Rainmeter needs x64 emulation.
-- **Updates** work like the direct Mac download: unlicensed copies make zero update checks. From 3.1.0 onward, copies with an active Hero Supporter license (the same key as on the Mac) check `https://bambubar.app/appcast.xml` once a day without license headers, download EdDSA-signed updates via `https://bambubar.app/api/updates/download`, and install automatically. Existing 3.0.x Mac and 3.0.x Windows copies bridge to 3.1.0 from GitHub's `releases/latest/download/appcast.xml`.
+- **Updates** work like the direct Mac download: unlicensed copies make zero update checks. Copies with an active Hero Supporter license (the same key as on the Mac) check `https://bambubar.app/appcast.xml` once a day without license headers, download EdDSA-signed updates via `https://bambubar.app/api/updates/download`, and install automatically.
 
 Building the Windows app is described in [docs/windows.md](docs/windows.md).
 
 ### Linux
 
-Choose the Ubuntu GNOME or Plasma `.deb`, or the Omarchy Arch package, in the [Linux installation guide](LINUX.md). Each includes the matching desktop integration. The guide also covers Flatpak for other distros.
+Prebuilt native Linux packages for Ubuntu GNOME, Kubuntu KDE Plasma, and Omarchy are available on [GitHub Releases](https://github.com/rolottr/bambu-bar/releases/latest) (and at [bambubar.app/download](https://bambubar.app/download)). Choose the package for your desktop in the [Linux installation guide](LINUX.md); each includes matching desktop integration, and the guide also covers Flatpak for other distros.
 
 ### About downloaded builds
 
@@ -194,7 +194,7 @@ UPLOAD=1 ./scripts/appstore.sh    # archive + upload to App Store Connect
 ./scripts/appstore-media.sh       # 2880×1800 screenshots + 1080p app preview, drawn from the demo printers
 ```
 
-The **AppStore** configuration (scheme **BambuBar App Store**, also for Product → Archive in Xcode after `scripts/generate.sh`) builds a sandboxed app with Xcode's automatic signing, leaves out the GitHub update checker and asks for Bambu Studio's folder instead of reading it directly.
+The **AppStore** configuration (scheme **BambuBar App Store**, also for Product → Archive in Xcode after `scripts/generate.sh`) builds a sandboxed app with Xcode's automatic signing, leaves out the Sparkle update checker and asks for Bambu Studio's folder instead of reading it directly.
 
 ### Developing without a printer
 

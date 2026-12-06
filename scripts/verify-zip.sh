@@ -26,6 +26,7 @@ cleanup() {
     "$ROOT/scripts/unregister-build-apps.sh" "$EXTRACTED_APP" || true
   fi
   rm -rf "$WORK_DIR"
+  "$ROOT/scripts/unregister-build-apps.sh" "$EXTRACTED_APP" || true
 }
 trap cleanup EXIT
 

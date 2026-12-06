@@ -1,51 +1,146 @@
 #!/bin/zsh
-# Writes build/appcast.xml, the GitHub bridge appcast feed for pre-3.1.0 Mac and Windows copies
-# (releases/latest/download/appcast.xml), and build/Bambu-Bar-$VERSION-windows.release.txt when Windows installers are
-# present so the same EdDSA signatures can be added to https://bambubar.app/appcast.xml (releases.ts).
-# From 3.1.0 onward, active Hero Supporters on both macOS and Windows check https://bambubar.app/appcast.xml without
-# license headers and download via gated https://bambubar.app/api/updates/download (unlicensed copies make zero checks);
-# 3.1.0 is the bridge release whose GitHub appcast.xml must keep GitHub release enclosures for macOS, windows-x64, and
-# windows-arm64 so existing 3.0.x copies on both platforms upgrade.
-#   scripts/appcast.sh               the version in build/App.noindex (run after package.sh and gh release create)
-#   VERSION=1.4.0 scripts/appcast.sh
-#   UPLOAD=1 scripts/appcast.sh      also attaches appcast.xml to the GitHub release. The app reads
-#                                    releases/latest/download/appcast.xml, so the newest release's copy is the feed.
-#   NOTES=notes.md scripts/appcast.sh
-#                                    release notes from a Markdown file instead of the GitHub release's text
-#   DOWNLOAD_URL=http://… scripts/appcast.sh
-#                                    another download location for the zip, to try an update locally
-# Windows: when build/Bambu-Bar-$VERSION-windows-x64.exe and -arm64.exe are there (the CI installers, downloaded),
-# each gets an item of its own, signed with the same key, with sparkle:os="windows-x64" / "windows-arm64" on its
-# enclosure. Sparkle on the Mac keeps only items without sparkle:os (or "macos"), so it never sees them; the Windows
-# app reads only its own architecture's (windows/src/BambuBar.Core/Updates/Appcast.cs). Both must be there, or neither.
-# The zip is signed with the EdDSA key in the login keychain (Sparkle's generate_keys made it; its public half is
-# SUPublicEDKey in Info.plist). Keep a backup: generate_keys -x <file> exports it, -f <file> imports it again.
+# Generates Windows Sparkle EdDSA release metadata (build/Bambu-Bar-$VERSION-windows.release.txt)
+# and an optional local preview build/appcast.xml with https://bambubar.app/api/updates/download enclosures.
+#
+# Standing distribution policy (v3.1.2+):
+# - macOS & Windows prebuilt binaries are distributed exclusively via Polar (https://bambubar.app/download).
+# - The live Sparkle feed is served exclusively by https://bambubar.app/appcast.xml (from the website's
+#   releases.ts) and downloads are served by https://bambubar.app/api/updates/download.
+# - Never attach appcast.xml or macOS/Windows binaries to GitHub Releases.
+#
+# Usage:
+#   scripts/appcast.sh                     uses version from build/App.noindex (or project.yml)
+#   VERSION=3.1.3 scripts/appcast.sh       explicit version
+#   NOTES=notes.md scripts/appcast.sh      release notes Markdown for local preview build/appcast.xml
+#   DOWNLOAD_URL=http://...                override macOS enclosure URL in local preview build/appcast.xml
+#   WINDOWS_DOWNLOAD_URL=http://...        override Windows base URL in local preview build/appcast.xml
+#
+# Windows: when build/Bambu-Bar-$VERSION-windows-x64.exe and -arm64.exe are present (downloaded from CI
+# via scripts/windows-artifacts.sh), both are signed with the shared Sparkle EdDSA key in the login
+# keychain and recorded in build/Bambu-Bar-$VERSION-windows.release.txt without needing a GitHub release.
+# Both architectures must be present, or neither.
 set -euo pipefail
+
+if [[ -n "${UPLOAD:-}" && "${UPLOAD}" != "0" ]]; then
+  echo "Refusing UPLOAD=1: appcast.xml is served exclusively by https://bambubar.app/appcast.xml and must never be attached to GitHub Releases." >&2
+  exit 2
+fi
 
 ROOT=${0:A:h:h}
 REPO=rolottr/bambu-bar
-SPARKLE_BIN="$ROOT/build/DerivedData.noindex/SourcePackages/artifacts/sparkle/Sparkle/bin"
-[[ -x "$SPARKLE_BIN/sign_update" ]] || { echo "Sparkle's tools are missing: run scripts/build.sh first" >&2; exit 2; }
 
-VERSION=${VERSION:-$(plutil -extract CFBundleShortVersionString raw "$ROOT/build/App.noindex/Bambu Bar.app/Contents/Info.plist")}
+SPARKLE_BIN=""
+for candidate in \
+  "$ROOT/build/DerivedData.noindex/SourcePackages/artifacts/sparkle/Sparkle/bin" \
+  "$ROOT/.build/artifacts/sparkle/Sparkle/bin"; do
+  if [[ -x "$candidate/sign_update" ]]; then
+    SPARKLE_BIN="$candidate"
+    break
+  fi
+done
+[[ -n "$SPARKLE_BIN" ]] || { echo "Sparkle's tools are missing: run scripts/build.sh first" >&2; exit 2; }
+
+if [[ -z "${VERSION:-}" ]]; then
+  APP_PLIST="$ROOT/build/App.noindex/Bambu Bar.app/Contents/Info.plist"
+  if [[ -f "$APP_PLIST" ]]; then
+    VERSION=$(plutil -extract CFBundleShortVersionString raw "$APP_PLIST")
+  else
+    VERSION=$(sed -nE 's/^[[:space:]]*MARKETING_VERSION:[[:space:]]*"?([0-9.]+)"?.*/\1/p' "$ROOT/project.yml" | head -1)
+  fi
+fi
+[[ -n "${VERSION:-}" ]] || { echo "Could not determine VERSION (pass VERSION=X.Y.Z)" >&2; exit 2; }
+
+xml_escape() {
+  local s=$1
+  s=${s//&/&amp;}
+  s=${s//</&lt;}
+  s=${s//>/&gt;}
+  s=${s//\"/&quot;}
+  print -r -- "$s"
+}
+
 ZIP="$ROOT/build/Bambu-Bar-$VERSION-macos.zip"
-[[ -f "$ZIP" ]] || { echo "$ZIP is missing: run scripts/package.sh first" >&2; exit 2; }
-URL=${DOWNLOAD_URL:-https://github.com/$REPO/releases/download/v$VERSION/${ZIP:t}}
+X64="$ROOT/build/Bambu-Bar-$VERSION-windows-x64.exe"
+ARM64="$ROOT/build/Bambu-Bar-$VERSION-windows-arm64.exe"
+HAS_WINDOWS=0
+
+if [[ -f "$X64" || -f "$ARM64" ]]; then
+  [[ -f "$X64" && -f "$ARM64" ]] || { echo "Only one Windows installer in build/: both ship, or neither" >&2; exit 2; }
+  HAS_WINDOWS=1
+fi
+
+if [[ ! -f "$ZIP" && "$HAS_WINDOWS" -eq 0 ]]; then
+  echo "Nothing to sign in build/: expected $ZIP and/or Windows installers for $VERSION" >&2
+  exit 2
+fi
+
+mkdir -p "$ROOT/build"
+
+# Sign Windows installers and write build/Bambu-Bar-$VERSION-windows.release.txt first
+# (never requires gh release view or an existing GitHub release).
+WINDOWS_RELEASE_TXT="$ROOT/build/Bambu-Bar-$VERSION-windows.release.txt"
+typeset -A WIN_SIG WIN_URL
+if (( HAS_WINDOWS )); then
+  {
+    echo "version: $VERSION"
+    echo "feedURL: https://bambubar.app/appcast.xml"
+  } > "$WINDOWS_RELEASE_TXT"
+  for arch in x64 arm64; do
+    EXE="$ROOT/build/Bambu-Bar-$VERSION-windows-$arch.exe"
+    EXE_SIGNATURE=$("$SPARKLE_BIN/sign_update" "$EXE")
+    EXE_ED_SIG=$("$SPARKLE_BIN/sign_update" -p "$EXE")
+    "$SPARKLE_BIN/sign_update" --verify "$EXE" "$EXE_ED_SIG" \
+      || { echo "Sparkle EdDSA signature verification failed for $EXE" >&2; exit 1; }
+    EXE_SIZE=$(stat -f%z "$EXE")
+    EXE_SHA256=$(shasum -a 256 "$EXE" | awk '{print $1}')
+    WIN_DOWNLOAD_URL="https://bambubar.app/api/updates/download?version=$VERSION&os=windows-${arch}"
+    cat >> "$WINDOWS_RELEASE_TXT" <<WINEOF
+windows-${arch}.path: $EXE
+windows-${arch}.sizeBytes: $EXE_SIZE
+windows-${arch}.sha256: $EXE_SHA256
+windows-${arch}.edSignature: $EXE_ED_SIG
+windows-${arch}.downloadURL: $WIN_DOWNLOAD_URL
+WINEOF
+    WIN_SIG[$arch]="$EXE_SIGNATURE"
+    if [[ -n "${WINDOWS_DOWNLOAD_URL:-}" ]]; then
+      WIN_URL[$arch]="${WINDOWS_DOWNLOAD_URL%/}/${EXE:t}"
+    else
+      WIN_URL[$arch]="$WIN_DOWNLOAD_URL"
+    fi
+  done
+  echo "==> Wrote $WINDOWS_RELEASE_TXT"
+  sed 's/^/    /' "$WINDOWS_RELEASE_TXT"
+fi
+
+if [[ ! -f "$ZIP" ]]; then
+  echo "==> Skipping local preview build/appcast.xml ($ZIP not present; run scripts/package.sh to include macOS)"
+  exit 0
+fi
 
 # Sparkle compares CFBundleVersion (the build timestamp), so read it from the zip that ships.
 INFO=$(unzip -p "$ZIP" "Bambu Bar.app/Contents/Info.plist")
 BUILD=$(plutil -extract CFBundleVersion raw -o - - <<< "$INFO")
 MINIMUM_SYSTEM=$(plutil -extract LSMinimumSystemVersion raw -o - - <<< "$INFO")
 SIGNATURE=$("$SPARKLE_BIN/sign_update" "$ZIP")
+URL=${DOWNLOAD_URL:-https://bambubar.app/api/updates/download?version=$VERSION}
+URL_XML=$(xml_escape "$URL")
 
-# The release text minus its install instructions, rendered by GitHub the way the release page shows it.
+# Release notes for the local preview appcast: NOTES file if provided, else GitHub release body if it
+# already exists, else a plain fallback so local previews work without requiring a GitHub release.
+HTML=""
 if [[ -n "${NOTES:-}" ]]; then
   MARKDOWN=$(<"$NOTES")
+  MARKDOWN=$(print -r -- "$MARKDOWN" | sed '/^\*\*Install:\*\*/,$d')
+  HTML=$(gh api markdown -f mode=gfm -f context="$REPO" -f text="$MARKDOWN" 2>/dev/null || true)
+elif MARKDOWN=$(gh release view "v$VERSION" --repo "$REPO" --json body --jq .body 2>/dev/null); then
+  MARKDOWN=$(print -r -- "$MARKDOWN" | sed '/^\*\*Install:\*\*/,$d')
+  HTML=$(gh api markdown -f mode=gfm -f context="$REPO" -f text="$MARKDOWN" 2>/dev/null || true)
 else
-  MARKDOWN=$(gh release view "v$VERSION" --repo "$REPO" --json body --jq .body)
+  echo "note: no GitHub release v$VERSION found and NOTES not set; using placeholder description for local preview build/appcast.xml" >&2
 fi
-MARKDOWN=$(print -r -- "$MARKDOWN" | sed '/^\*\*Install:\*\*/,$d')
-HTML=$(gh api markdown -f mode=gfm -f context="$REPO" -f text="$MARKDOWN")
+if [[ -z "$HTML" ]]; then
+  HTML="<p>Bambu Bar $(xml_escape "$VERSION")</p>"
+fi
 
 DESCRIPTION="<description><![CDATA[
 <style>
@@ -59,31 +154,10 @@ $HTML
       ]]></description>"
 PUBDATE=$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')
 
-# The Windows installers, one item per architecture (sparkle:version is X.Y.Z there: no build timestamp).
 WINDOWS_ITEMS=""
-WINDOWS_RELEASE_TXT="$ROOT/build/Bambu-Bar-$VERSION-windows.release.txt"
-X64="$ROOT/build/Bambu-Bar-$VERSION-windows-x64.exe"
-ARM64="$ROOT/build/Bambu-Bar-$VERSION-windows-arm64.exe"
-if [[ -f "$X64" || -f "$ARM64" ]]; then
-  [[ -f "$X64" && -f "$ARM64" ]] || { echo "Only one Windows installer in build/: both ship, or neither" >&2; exit 2; }
-  {
-    echo "version: $VERSION"
-    echo "feedURL: https://bambubar.app/appcast.xml"
-  } > "$WINDOWS_RELEASE_TXT"
+if (( HAS_WINDOWS )); then
   for arch in x64 arm64; do
-    EXE="$ROOT/build/Bambu-Bar-$VERSION-windows-$arch.exe"
-    EXE_URL=${WINDOWS_DOWNLOAD_URL:-https://github.com/$REPO/releases/download/v$VERSION}/${EXE:t}
-    EXE_SIGNATURE=$("$SPARKLE_BIN/sign_update" "$EXE")
-    EXE_ED_SIG=$("$SPARKLE_BIN/sign_update" -p "$EXE")
-    EXE_SIZE=$(stat -f%z "$EXE")
-    EXE_SHA256=$(shasum -a 256 "$EXE" | awk '{print $1}')
-    cat >> "$WINDOWS_RELEASE_TXT" <<WINEOF
-windows-${arch}.path: $EXE
-windows-${arch}.sizeBytes: $EXE_SIZE
-windows-${arch}.sha256: $EXE_SHA256
-windows-${arch}.edSignature: $EXE_ED_SIG
-windows-${arch}.downloadURL: https://bambubar.app/api/updates/download?version=$VERSION&os=windows-${arch}
-WINEOF
+    EXE_URL_XML=$(xml_escape "${WIN_URL[$arch]}")
     WINDOWS_ITEMS+="
     <item>
       <title>Bambu Bar $VERSION</title>
@@ -91,12 +165,11 @@ WINEOF
       <sparkle:version>$VERSION</sparkle:version>
       <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>10.0.18362</sparkle:minimumSystemVersion>
-      <sparkle:fullReleaseNotesLink>https://github.com/$REPO/releases</sparkle:fullReleaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://bambubar.app/changelog</sparkle:fullReleaseNotesLink>
       $DESCRIPTION
-      <enclosure url=\"$EXE_URL\" sparkle:os=\"windows-$arch\" type=\"application/octet-stream\" $EXE_SIGNATURE />
+      <enclosure url=\"$EXE_URL_XML\" sparkle:os=\"windows-$arch\" type=\"application/octet-stream\" ${WIN_SIG[$arch]} />
     </item>"
   done
-  echo "==> Wrote $WINDOWS_RELEASE_TXT"
 fi
 
 cat > "$ROOT/build/appcast.xml" <<EOF
@@ -104,24 +177,19 @@ cat > "$ROOT/build/appcast.xml" <<EOF
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
   <channel>
     <title>Bambu Bar</title>
-    <link>https://github.com/$REPO</link>
+    <link>https://bambubar.app/changelog</link>
     <item>
       <title>Bambu Bar $VERSION</title>
       <pubDate>$PUBDATE</pubDate>
       <sparkle:version>$BUILD</sparkle:version>
       <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>$MINIMUM_SYSTEM</sparkle:minimumSystemVersion>
-      <sparkle:fullReleaseNotesLink>https://github.com/$REPO/releases</sparkle:fullReleaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://bambubar.app/changelog</sparkle:fullReleaseNotesLink>
       $DESCRIPTION
-      <enclosure url="$URL" type="application/octet-stream" $SIGNATURE />
+      <enclosure url="$URL_XML" type="application/octet-stream" $SIGNATURE />
     </item>$WINDOWS_ITEMS
   </channel>
 </rss>
 EOF
 xmllint --noout "$ROOT/build/appcast.xml"
-echo "==> Wrote $ROOT/build/appcast.xml ($VERSION, build $BUILD${WINDOWS_ITEMS:+, with the Windows x64 and ARM64 items})"
-
-if [[ -n "${UPLOAD:-}" ]]; then
-  gh release upload "v$VERSION" "$ROOT/build/appcast.xml" --repo "$REPO" --clobber
-  echo "==> Attached appcast.xml to v$VERSION"
-fi
+echo "==> Wrote local preview $ROOT/build/appcast.xml ($VERSION, build $BUILD${WINDOWS_ITEMS:+, with the Windows x64 and ARM64 items})"
