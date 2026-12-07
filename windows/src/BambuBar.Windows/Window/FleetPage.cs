@@ -103,18 +103,19 @@ internal sealed class FleetPage(WindowContext ctx) : Page(ctx)
         {
             var s = session.Status;
             var online = session.IsOnline && s is not null;
+            var staleFinished = online && TraySummary.IsStaleFinished(_ctx.Store, session);
             ArtImage.Show(_art, ArtImage.Scene(s, session.Config.ModelName, session.ChamberLightOn, dimmed: !online));
             _name.Text = session.Config.Name;
-            var chipKey = $"{PanelText.ChipText(session)}|{s?.State}|{s?.Canceled}|{online}|{session.Phase.GetType().Name}";
+            var chipKey = $"{PanelText.ChipText(session, staleFinished)}|{s?.State}|{s?.Canceled}|{staleFinished}|{online}|{session.Phase.GetType().Name}";
             if (chipKey != _chipKey)
             {
                 _chipKey = chipKey;
-                _chip.Child = StateChip.For(_ctx, session);
+                _chip.Child = StateChip.For(_ctx, session, staleFinished);
             }
-            var detail = PanelText.FleetDetail(session);
+            var detail = PanelText.FleetDetail(session, staleFinished);
             _detail.Text = detail;
             _machine.Text = Loc.F("Bambu Lab %@ · %@", session.Config.ModelName, session.Config.Host);
-            var showsProgress = online && (s!.State.IsActive() || s.State == JobState.Finished);
+            var showsProgress = online && (s!.State.IsActive() || (s.State == JobState.Finished && !staleFinished));
             // Kept at the same height without a job, so the cards line up.
             _progress.Opacity = showsProgress ? 1 : 0;
             if (showsProgress)
@@ -132,7 +133,7 @@ internal sealed class FleetPage(WindowContext ctx) : Page(ctx)
             if (attention) _frame.BorderBrush = Palette.Brush(Palette.WithAlpha(tint, 0.55));
             else _frame.SetResourceReference(Border.BorderBrushProperty, ThemeKeys.CardStroke);
             AutomationProperties.SetName(this, session.Config.Name);
-            AutomationProperties.SetItemStatus(this, session.ShortState);
+            AutomationProperties.SetItemStatus(this, staleFinished ? JobState.Idle.Title() : session.ShortState);
             Ui.Tip(this, Loc.F("%@: %@", session.Config.Name, detail));
         }
     }

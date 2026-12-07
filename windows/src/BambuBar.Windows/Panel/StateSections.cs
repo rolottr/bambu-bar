@@ -172,16 +172,19 @@ internal sealed class FleetSection : PanelSection
         {
             var s = session.Status;
             var online = session.IsOnline && s is not null;
+            var staleFinished = online && TraySummary.IsStaleFinished(_ctx.Store, session);
             ArtImage.Show(_art, ArtImage.Scene(s, session.Config.ModelName, s?.ChamberLightOn ?? false, dimmed: !online));
             _name.Text = session.Config.Name;
-            var color = online ? Palette.For(s!) : session.Phase is PrinterConnection.Phase.Connecting ? Palette.Paused : Palette.Idle;
+            var color = online
+                ? staleFinished ? Palette.Idle : Palette.For(s!)
+                : session.Phase is PrinterConnection.Phase.Connecting ? Palette.Paused : Palette.Idle;
             Ui.TintCapsule(_chip, color, _ctx.Dark);
             _chipText.Foreground = online || session.Phase is PrinterConnection.Phase.Connecting ? _ctx.Ink(color) : _ctx.Brush(ThemeKeys.TextSecondary);
-            _chipText.Text = PanelText.ChipText(session);
-            var showsProgress = online && (s!.State.IsActive() || s.State == JobState.Finished);
+            _chipText.Text = PanelText.ChipText(session, staleFinished);
+            var showsProgress = online && (s!.State.IsActive() || (s.State == JobState.Finished && !staleFinished));
             _progress.Visibility = showsProgress ? Visibility.Visible : Visibility.Collapsed;
             _detail.Visibility = showsProgress ? Visibility.Collapsed : Visibility.Visible;
-            var detail = PanelText.FleetDetail(session);
+            var detail = PanelText.FleetDetail(session, staleFinished);
             _detail.Text = detail;
             if (showsProgress)
             {
@@ -194,7 +197,7 @@ internal sealed class FleetSection : PanelSection
             Button.Look = attention ? ButtonLook.Tinted(color, 0.12, 0.17, 0.22) with { Stroke = null }
                 : new ButtonLook(ThemeKeys.CardFill, ThemeKeys.ControlHover, ThemeKeys.ControlPressed, ThemeKeys.CardStroke);
             AutomationProperties.SetName(Button, session.Config.Name);
-            AutomationProperties.SetItemStatus(Button, session.ShortState);
+            AutomationProperties.SetItemStatus(Button, staleFinished ? JobState.Idle.Title() : session.ShortState);
             Ui.Tip(Button, Loc.F("%@: %@", session.Config.Name, detail));
         }
     }

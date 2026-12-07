@@ -172,15 +172,18 @@ public static class TraySummary
         var name = session.Config.Name;
         var full = name + suffix;
         if (maxLength is not { } limit || full.Length <= limit) return full;
-        if (limit <= 1) return full[..Math.Max(0, limit)];
+        if (limit <= 1) return SafePrefix(full, limit);
         var nameBudget = limit - suffix.Length;
         if (nameBudget >= 2)
         {
-            var shortened = name[..(nameBudget - 1)].TrimEnd();
-            if (shortened.Length == 0) shortened = name[..1];
-            return shortened + "…" + suffix;
+            var shortened = SafePrefix(name, nameBudget - 1).TrimEnd();
+            if (shortened.Length == 0)
+            {
+                shortened = SafePrefix(name.TrimStart(), nameBudget - 1);
+            }
+            if (shortened.Length > 0) return shortened + "…" + suffix;
         }
-        return full[..(limit - 1)] + "…";
+        return SafePrefix(full, limit - 1) + "…";
     }
 
     /// <summary>Windows tray tooltip for a single session (Tray settings page preview and single-printer fallback).</summary>
@@ -298,10 +301,21 @@ public static class TraySummary
         return string.Join("\n", ordered.Select(s => CompactLine(s, IsStaleFinished(store, s, ts, finishedStaleAfter))));
     }
 
+    /// <summary>Returns a prefix of at most <paramref name="maxChars"/> UTF-16 code units without leaving an
+    /// unpaired high surrogate at the cut boundary.</summary>
+    internal static string SafePrefix(string text, int maxChars)
+    {
+        if (maxChars <= 0 || text.Length == 0) return "";
+        var len = Math.Min(maxChars, text.Length);
+        if (len > 0 && char.IsHighSurrogate(text[len - 1])) len--;
+        return text[..len];
+    }
+
     private static string Clamp(string text, int maxLength)
     {
         if (text.Length <= maxLength) return text;
-        if (maxLength <= 1) return text[..Math.Max(0, maxLength)];
-        return text[..(maxLength - 1)] + "…";
+        if (maxLength <= 0) return "";
+        if (maxLength == 1) return SafePrefix(text, 1);
+        return SafePrefix(text, maxLength - 1) + "…";
     }
 }

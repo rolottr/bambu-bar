@@ -1,3 +1,4 @@
+using System.Collections.Specialized;
 using Tmds.DBus;
 using BambuBar.Core;
 using BambuBar.Core.App;
@@ -44,12 +45,15 @@ public interface ITrayMenu : IDBusObject
 internal sealed class Tray : IStatusItem, IDisposable
 {
     private readonly Connection _connection = new(Address.Session);
+    private readonly SynchronizationContext _context;
     private readonly PrinterStore _store;
     private readonly Action<int, int> _panel;
     private readonly Action _show, _quit;
     private readonly Menu _menu;
     private IDisposable? _watcher;
     private IDisposable? _shellWatcher;
+    private Timer? _agingTimer;
+    private bool _subscribed;
     private bool _nativePanel;
     private bool _disposed;
     private readonly Signal _icon = new(), _overlay = new(), _title = new(), _tooltip = new();
@@ -60,9 +64,9 @@ internal sealed class Tray : IStatusItem, IDisposable
 
     public Tray(PrinterStore store, Action<int, int> panel, Action show, Action quit, Action<string> navigate)
     {
-        var context = SynchronizationContext.Current ?? throw new InvalidOperationException("Create the tray on the GTK thread.");
-        Action Dispatch(Action action) => () => context.Post(_ => { if (!_disposed) action(); }, null);
-        _store = store; _panel = (x, y) => context.Post(_ => { if (!_disposed) panel(x, y); }, null); _show = Dispatch(show); _quit = Dispatch(quit);
+        _context = SynchronizationContext.Current ?? throw new InvalidOperationException("Create the tray on the GTK thread.");
+        Action Dispatch(Action action) => () => _context.Post(_ => { if (!_disposed) action(); }, null);
+        _store = store; _panel = (x, y) => _context.Post(_ => { if (!_disposed) panel(x, y); }, null); _show = Dispatch(show); _quit = Dispatch(quit);
         _menu = new Menu([
             ("Quick view", () => _panel(-1, -1)), ("Open Bambu Bar", _show),
             ("Filament", Dispatch(() => navigate("filament"))), ("Widgets", Dispatch(() => navigate("widgets"))),
@@ -85,7 +89,14 @@ internal sealed class Tray : IStatusItem, IDisposable
             Available = !string.IsNullOrEmpty(owner.NewOwner);
             if (Available) _ = Register();
         }, _ => Available = false);
-        _store.PropertyChanged += Changed;
+        if (!_subscribed && !_disposed)
+        {
+            _subscribed = true;
+            _store.PropertyChanged += Changed;
+            foreach (var session in _store.Sessions) session.PropertyChanged += Changed;
+            ((INotifyCollectionChanged)_store.Sessions).CollectionChanged += SessionsChanged;
+        }
+        Refresh();
         async Task Register()
         {
             try { await _connection.CreateProxy<IStatusWatcher>("org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher").RegisterStatusNotifierItemAsync("/StatusNotifierItem"); }
@@ -106,15 +117,36 @@ internal sealed class Tray : IStatusItem, IDisposable
         }
     }
     private string TooltipText => TraySummary.LinuxTooltip(_store);
-    private void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    private void SessionsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        foreach (PrinterSession s in e.NewItems ?? Array.Empty<PrinterSession>()) s.PropertyChanged += Changed;
+        foreach (PrinterSession s in e.OldItems ?? Array.Empty<PrinterSession>()) s.PropertyChanged -= Changed;
+        Refresh();
+    }
+    private void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args) => Refresh();
+    private void Refresh()
     {
         if (_disposed) return;
+        SyncAgingTimer();
         var title = Title;
         if (_lastTitle != title) { _lastTitle = title; _title.Emit(); }
         var tooltip = TooltipText;
         if (_lastTooltip != tooltip) { _lastTooltip = tooltip; _tooltip.Emit(); }
         var icon = IconName;
         if (_lastIcon != icon) { _lastIcon = icon; _icon.Emit(); }
+    }
+    private void SyncAgingTimer()
+    {
+        if (_disposed) return;
+        if (TraySummary.HasFreshFinished(_store))
+        {
+            _agingTimer ??= new Timer(_ => _context.Post(_ => Refresh(), null), null, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));
+        }
+        else if (_agingTimer is not null)
+        {
+            _agingTimer.Dispose();
+            _agingTimer = null;
+        }
     }
     // Plasma animates NeedsAttention indefinitely. The glyph itself keeps long-lived
     // paused/failed states visible without continuously repainting the compositor.
@@ -152,7 +184,23 @@ internal sealed class Tray : IStatusItem, IDisposable
     public Task<IDisposable> WatchNewTitleAsync(Action handler) => Task.FromResult(_title.Watch(handler));
     public Task<IDisposable> WatchNewToolTipAsync(Action handler) => Task.FromResult(_tooltip.Watch(handler));
     public Task<IDisposable> WatchNewStatusAsync(Action<string> handler) => Task.FromResult(_status.Watch(handler));
-    public void Dispose() { _disposed = true; _store.PropertyChanged -= Changed; _watcher?.Dispose(); _shellWatcher?.Dispose(); _connection.Dispose(); }
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _agingTimer?.Dispose();
+        _agingTimer = null;
+        if (_subscribed)
+        {
+            _subscribed = false;
+            _store.PropertyChanged -= Changed;
+            foreach (var session in _store.Sessions) session.PropertyChanged -= Changed;
+            ((INotifyCollectionChanged)_store.Sessions).CollectionChanged -= SessionsChanged;
+        }
+        _watcher?.Dispose();
+        _shellWatcher?.Dispose();
+        _connection.Dispose();
+    }
 
     private sealed class Menu((string Label, Action Run)[] entries) : ITrayMenu
     {

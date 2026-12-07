@@ -215,4 +215,63 @@ public sealed class TraySummaryTests : IDisposable
         Assert.Equal("Bambu Bar\nH2D · Ready", On(() => TraySummary.WindowsText(store)));
         Assert.Equal(JobState.Finished, On(() => done.Status!.State));
     }
+
+    private static void AssertValidUtf16(string text)
+    {
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (char.IsHighSurrogate(text[i]))
+            {
+                Assert.True(i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]),
+                    $"Unpaired high surrogate at index {i} in '{text}'");
+                i++;
+            }
+            else
+            {
+                Assert.False(char.IsLowSurrogate(text[i]),
+                    $"Unpaired low surrogate at index {i} in '{text}'");
+            }
+        }
+    }
+
+    [Fact]
+    public void TruncatingEmojiSurrogatePairsAtExactBoundaryNeverLeavesLoneSurrogates()
+    {
+        // 1. Clamp boundary: "Bambu Bar\n" (10 chars) + 115 'A's + "🚀" (indices 125..126) + " · Ready" (8 chars) -> 135 chars.
+        //    maxLength = 127 -> cut at 126 lands right between high surrogate (125) and low surrogate (126).
+        var singleStore = Store();
+        var singleName = new string('A', 115) + "🚀";
+        AddOnline(singleStore, "E1", singleName, new PrinterStatus { State = JobState.Idle });
+        var single = On(() => TraySummary.WindowsText(singleStore));
+        Assert.True(single.Length <= TraySummary.WindowsMaxLength, $"Length {single.Length}");
+        AssertValidUtf16(single);
+        Assert.EndsWith("A…", single);
+
+        // 2. CompactLine name-shortening boundary in multi-printer tooltip:
+        //    header "Bambu Bar" (9) + "\n" (1) + line0 (budget) + "\n" (1) + "1 ready" (7) = 127 -> budget = 109.
+        //    suffix = " · 50% · 25m" (12 chars) -> nameBudget = 97 -> nameBudget - 1 = 96.
+        //    Place "🚀" at indices 95..96 so cut at 96 lands on the high surrogate!
+        var multiStore = Store();
+        var boundaryName = new string('B', 95) + "🚀" + new string('Z', 30);
+        AddOnline(multiStore, "M1", boundaryName, new PrinterStatus { State = JobState.Printing, Progress = 50, RemainingMinutes = 25 });
+        AddOnline(multiStore, "M2", "IdleOne", new PrinterStatus { State = JobState.Idle });
+        var multi = On(() => TraySummary.WindowsText(multiStore));
+        Assert.True(multi.Length <= TraySummary.WindowsMaxLength, $"Length {multi.Length}");
+        AssertValidUtf16(multi);
+        Assert.Contains("B… · 50% · 25m", multi);
+        Assert.EndsWith("\n1 ready", multi);
+
+        // 3. Name starting with an emoji when nameBudget == 2 (1 code unit before ellipsis) and limit == 1.
+        var emojiStart = AddOnline(multiStore, "M3", "🚀Printer", new PrinterStatus { State = JobState.Idle });
+        // suffix = " · Ready" (8 chars); limit = 10 -> nameBudget = 2 -> nameBudget - 1 = 1 (high surrogate at index 0!).
+        var tight = On(() => TraySummary.CompactLine(emojiStart, staleFinished: false, maxLength: 10));
+        Assert.True(tight.Length <= 10, $"Length {tight.Length}");
+        AssertValidUtf16(tight);
+        var tiny = On(() => TraySummary.CompactLine(emojiStart, staleFinished: false, maxLength: 1));
+        Assert.True(tiny.Length <= 1);
+        AssertValidUtf16(tiny);
+        Assert.Equal("", tiny);
+        Assert.Equal("", TraySummary.SafePrefix("🚀", 1));
+        Assert.Equal("🚀", TraySummary.SafePrefix("🚀", 2));
+    }
 }

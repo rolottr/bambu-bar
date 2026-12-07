@@ -80,18 +80,20 @@ public static class PanelText
     }
 
     /// <summary>The line under a printer's name: what went wrong, else the job, else the model.</summary>
-    public static string FleetDetail(PrinterSession session)
+    public static string FleetDetail(PrinterSession session, bool staleFinished = false)
     {
         if (session.Status is not { } s || !session.IsOnline) return $"{session.Config.ModelName} · {session.LinkSummary}";
         if (s.MostSevereIssue is { Severity: <= IssueSeverity.Serious } issue) return issue.Message;
+        if (staleFinished && s.State == JobState.Finished) return $"{session.Config.ModelName} · {JobState.Idle.Title()}";
         if (s.JobName.Length > 0 && s.State != JobState.Idle) return s.JobName;
         return $"{session.Config.ModelName} · {s.StateTitle}";
     }
 
     /// <summary>The state chip's text: the state, or the link while there's no live status.</summary>
-    public static string ChipText(PrinterSession session) =>
-        session.Status is { } s && session.IsOnline ? s.StateTitle
-        : session.Phase is PrinterConnection.Phase.Connecting ? Loc.T("Connecting") : Loc.T("Offline");
+    public static string ChipText(PrinterSession session, bool staleFinished = false) =>
+        session.Status is { } s && session.IsOnline
+            ? staleFinished && s.State == JobState.Finished ? JobState.Idle.Title() : s.StateTitle
+            : session.Phase is PrinterConnection.Phase.Connecting ? Loc.T("Connecting") : Loc.T("Offline");
 
     /// <summary>Time left for a fleet row: "1h 02m · 14:32", "45m left · paused", "Done".</summary>
     public static string FleetTiming(PrinterStatus s)
