@@ -33,6 +33,13 @@ public sealed class CameraWindowView : Grid
     private readonly Action<bool> _setOnTop;
     private bool _barShown;
 
+    private static readonly SolidColorBrush PinActiveInk = Palette.Brush(Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF));
+    private static readonly SolidColorBrush PinInactiveInk = Palette.Brush(Color.FromArgb(0xB3, 0xFF, 0xFF, 0xFF));
+    private static readonly ButtonLook PinUncheckedLook = ButtonLook.Tinted(Colors.White, 0, 0.16, 0.24) with { Stroke = null };
+
+    private static ButtonLook PinCheckedLook() =>
+        ButtonLook.Tinted(Palette.Tint, 0.28, 0.36, 0.44) with { StrokeBrush = Palette.Brush(Palette.WithAlpha(Palette.Tint, 0.65)) };
+
     /// <param name="status">The bar's text, read again whenever <paramref name="statusSource"/> changes.</param>
     public CameraWindowView(CameraFeed feed, string printerName, Func<string> status, INotifyPropertyChanged? statusSource,
         Func<bool> onTop, Action<bool> setOnTop)
@@ -51,8 +58,8 @@ public sealed class CameraWindowView : Grid
         // A toggle, so screen readers say whether it's on.
         _pin = new ChromeToggle
         {
-            Width = 28, Height = 28, Padding = new Thickness(0), Foreground = white,
-            Look = ButtonLook.Tinted(Colors.White, 0, 0.16, 0.24), CheckedLook = ButtonLook.Tinted(Colors.White, 0, 0.16, 0.24),
+            Width = 28, Height = 28, Padding = new Thickness(0), Foreground = PinActiveInk,
+            Look = PinUncheckedLook, CheckedLook = PinCheckedLook(),
             CornerRadius = new CornerRadius(14),
         };
         _pin.Click += (_, _) =>
@@ -108,14 +115,22 @@ public sealed class CameraWindowView : Grid
     /// <summary>Lets go of the feed (the window closed).</summary>
     public void Release() => _player.Show(null, null);
 
+    public void ApplyTheme()
+    {
+        _pin.CheckedLook = PinCheckedLook();
+        ShowPin();
+    }
+
     public void ShowPin()
     {
         var on = _onTop();
-        _pin.Content = Icons.Glyph(on ? Icons.Pinned : Icons.Pin, 13, null, _pin.Foreground);
+        var ink = on ? PinActiveInk : PinInactiveInk;
+        _pin.Foreground = ink;
+        _pin.Content = Icons.Glyph(on ? Icons.PinnedFill : Icons.Pin, 13, null, ink);
         var label = Loc.T("Keep on top");
         _pin.IsChecked = on;
         AutomationProperties.SetName(_pin, label);
-        Ui.Tip(_pin, label);
+        Ui.Tip(_pin, $"{label} · {Loc.T(on ? "On" : "Off")}");
     }
 
     private void OnChanged(object? sender, PropertyChangedEventArgs e) => Refresh();
@@ -205,6 +220,7 @@ public sealed class CameraWindow : Window
             _settings.Set(OnTopKey, on);
         });
         Content = _view;
+        UseTheme();
         Retitle();
         if (!RestoreFrame())
         {
@@ -231,15 +247,27 @@ public sealed class CameraWindow : Window
         };
         session.PropertyChanged += OnSessionChanged;
         session.Camera.PropertyChanged += OnFeedChanged;
+        AppTheme.Changed += OnThemeChanged;
         Closing += (_, _) => SaveFrame();
         Closed += (_, _) =>
         {
+            AppTheme.Changed -= OnThemeChanged;
             session.PropertyChanged -= OnSessionChanged;
             session.Camera.PropertyChanged -= OnFeedChanged;
             _view.Release();
             if (Windows.TryGetValue(session.Id, out var open) && ReferenceEquals(open, this)) Windows.Remove(session.Id);
         };
     }
+
+    private void UseTheme()
+    {
+        var variant = AppTheme.Current == ThemeVariant.HighContrast ? ThemeVariant.HighContrast : ThemeVariant.Dark;
+        Resources.MergedDictionaries.Clear();
+        Resources.MergedDictionaries.Add(ThemeResources.Create(variant));
+        _view.ApplyTheme();
+    }
+
+    private void OnThemeChanged() => UseTheme();
 
     private void Present()
     {

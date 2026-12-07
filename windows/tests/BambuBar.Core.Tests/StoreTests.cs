@@ -249,6 +249,76 @@ public sealed class StoreTests : IDisposable
     }
 
     [Fact]
+    public void AutomaticTrayPrefersSoonestFinishAndUrgency()
+    {
+        var store = Store();
+        var s1 = On(() => store.AddForTests(Printer("22E00A000000001", "Alpha")));
+        var s2 = On(() => store.AddForTests(Printer("22E00A000000002", "Beta")));
+        var s3 = On(() => store.AddForTests(Printer("22E00A000000003", "Gamma")));
+
+        void Online(PrinterSession s, PrinterStatus status) => On(() =>
+        {
+            s.ShowPhase(new BambuBar.Core.Protocol.PrinterConnection.Phase.Online());
+            s.ShowStatus(status);
+        });
+
+        // Soonest finish beats higher percentage (20% / 15m beats 90% / 60m).
+        Online(s1, new PrinterStatus { State = JobState.Printing, Progress = 90, RemainingMinutes = 60, JobName = "Long" });
+        Online(s2, new PrinterStatus { State = JobState.Printing, Progress = 20, RemainingMinutes = 15, JobName = "Quick" });
+        Online(s3, new PrinterStatus { State = JobState.Idle });
+        Assert.Equal(s2.Id, On(() => store.MenuBarSession?.Id));
+
+        // Preparing with unknown (0m) remaining does NOT beat Printing with known remaining time.
+        Online(s3, new PrinterStatus { State = JobState.Preparing, Progress = 0, RemainingMinutes = 0, JobName = "Prep" });
+        Assert.Equal(s2.Id, On(() => store.MenuBarSession?.Id));
+
+        // Printing at 99% with 0m remaining (<1m left) beats Printing with 15m left.
+        Online(s1, new PrinterStatus { State = JobState.Printing, Progress = 99, RemainingMinutes = 0, JobName = "AlmostDone" });
+        Assert.Equal(s1.Id, On(() => store.MenuBarSession?.Id));
+
+        // Printing with unknown 0m (early print, <99%) beats Preparing with 0m.
+        Online(s1, new PrinterStatus { State = JobState.Printing, Progress = 10, RemainingMinutes = 0, JobName = "Estimating" });
+        Online(s2, new PrinterStatus { State = JobState.Finished, Progress = 100, JobName = "Done" });
+        Online(s3, new PrinterStatus { State = JobState.Preparing, Progress = 0, RemainingMinutes = 0, JobName = "Prep" });
+        Assert.Equal(s1.Id, On(() => store.MenuBarSession?.Id));
+
+        // Tier 4 urgency overrides Tier 3: Paused beats Printing with 1m left.
+        Online(s1, new PrinterStatus { State = JobState.Printing, Progress = 98, RemainingMinutes = 1, JobName = "OneMin" });
+        Online(s2, new PrinterStatus { State = JobState.Paused, Progress = 40, RemainingMinutes = 120, JobName = "PausedJob" });
+        Assert.Equal(s2.Id, On(() => store.MenuBarSession?.Id));
+
+        // Within Tier 4: Serious issue beats plain Paused; Fatal issue beats Serious issue.
+        Online(s3, new PrinterStatus
+        {
+            State = JobState.Printing, Progress = 50, RemainingMinutes = 90, JobName = "WarnJob",
+            Issues = [new PrinterIssue { Id = "HMS_0700_2300_0002_0001", Severity = IssueSeverity.Serious, Message = "Warning" }],
+        });
+        Assert.Equal(s3.Id, On(() => store.MenuBarSession?.Id));
+        Online(s1, new PrinterStatus
+        {
+            State = JobState.Printing, Progress = 50, RemainingMinutes = 95, JobName = "FatalJob",
+            Issues = [new PrinterIssue { Id = "0300_4006", Severity = IssueSeverity.Fatal, Message = "Fatal" }],
+        });
+        Assert.Equal(s1.Id, On(() => store.MenuBarSession?.Id));
+
+        // Tie stability: when two printing printers tie on remaining minutes, Current wins.
+        Online(s1, new PrinterStatus { State = JobState.Printing, Progress = 50, RemainingMinutes = 30, JobName = "Tie1" });
+        Online(s2, new PrinterStatus { State = JobState.Printing, Progress = 50, RemainingMinutes = 30, JobName = "Tie2" });
+        Online(s3, new PrinterStatus { State = JobState.Idle });
+        On(() => store.Select(s2.Id));
+        Assert.Equal(s2.Id, On(() => store.MenuBarSession?.Id));
+        On(() => store.Select(s1.Id));
+        Assert.Equal(s1.Id, On(() => store.MenuBarSession?.Id));
+        // When neither tied printer is Current, session order breaks the tie deterministically.
+        On(() => store.Select(s3.Id));
+        Assert.Equal(s1.Id, On(() => store.MenuBarSession?.Id));
+
+        // Explicit MenuBarSerial override still wins over everything.
+        On(() => store.MenuBarSerial = s3.Id);
+        Assert.Equal(s3.Id, On(() => store.MenuBarSession?.Id));
+    }
+
+    [Fact]
     public void SettingsAreSavedUnderTheMacsKeys()
     {
         var store = Store();

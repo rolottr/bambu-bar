@@ -85,7 +85,7 @@ internal sealed class SetupSection : PanelSection
 internal sealed class FleetSection : PanelSection
 {
     private readonly ScrollViewer _root;
-    private readonly Stack _list = new() { Spacing = 6 };
+    private readonly Stack _list = new() { Spacing = 6, Margin = new Thickness(4) };
     private readonly Dictionary<string, FleetRow> _rows = [];
 
     public FleetSection(PanelContext ctx) : base(ctx)
@@ -93,7 +93,7 @@ internal sealed class FleetSection : PanelSection
         _root = new ScrollViewer
         {
             Content = _list, MaxHeight = 440, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, Margin = new Thickness(-4),
         };
         Ui.ForwardUnconsumedWheel(_root);
     }

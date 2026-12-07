@@ -251,15 +251,17 @@ public sealed class PanelView : Border, IDisposable
         _footer = new FooterSection(_ctx);
 
         // Header and footer stay put; what's between scrolls when the screen is too short for it all.
-        var body = new Stack { Spacing = Metrics.Gap, Margin = new Thickness(0, Metrics.Gap, 0, 0) };
+        // Bleed the scroll viewer outward by 4 DIPs with matching inner margin so ChromeButton's -3 DIP
+        // focus rectangle is never clipped by ScrollContentPresenter's viewport while alignment stays identical.
+        var body = new Stack { Spacing = Metrics.Gap, Margin = new Thickness(4, Metrics.Gap, 4, 4) };
         foreach (var section in new PanelSection[] { _setup, _fleet, _job, _issue, _camera, _temperatures, _fans, _filament, _controls, _connection })
             body.Children.Add(section.Root);
         var scroller = new ScrollViewer
         {
             Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Focusable = false, Padding = new Thickness(0, 0, 0, 0),
+            Focusable = false, Padding = new Thickness(0), Margin = new Thickness(-4, 0, -4, -4),
         };
-        var bottom = new Stack { Spacing = Metrics.Gap, Margin = new Thickness(0, Metrics.Gap, 0, 0) };
+        var bottom = new Stack { Spacing = Metrics.Gap, Margin = new Thickness(0, Metrics.Gap - 4, 0, 0) };
         foreach (var section in new PanelSection[] { _update, _toast, _support, _footer }) bottom.Children.Add(section.Root);
 
         var grid = new Grid { Margin = new Thickness(Metrics.PanelPadding) };

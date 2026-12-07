@@ -154,7 +154,7 @@ internal sealed class TrayPage(WindowContext ctx) : Page(ctx)
         }) { Text = current?.Config.Name ?? Loc.T("Automatic"), HorizontalAlignment = HorizontalAlignment.Left };
         var stack = new Stack { Spacing = 8, Children = { Ui.Text(Loc.T("Printer in the tray"), WRamp.Body), dropdown } };
         if (current is null)
-            stack.Children.Add(W.Note(Loc.T("Automatic shows whichever printer is busy (paused first, then printing), otherwise the one you last looked at.")));
+            stack.Children.Add(W.Note(Loc.T("Automatic shows whichever printer needs attention or is finishing soonest, otherwise the one you last looked at.")));
         stack.Children.Add(W.Divider());
         return stack;
     }

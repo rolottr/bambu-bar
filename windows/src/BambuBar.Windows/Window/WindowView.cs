@@ -281,7 +281,7 @@ public sealed class WindowView : Border, IDisposable
     {
         _picker = new Region();
         _footer = new Region();
-        var list = new NavList { Margin = new Thickness(4, 4, 4, 0) };
+        var list = new NavList { Margin = new Thickness(4) };
         KeyboardNavigation.SetDirectionalNavigation(list, KeyboardNavigationMode.Contained);
         _nav.Clear();
         foreach (var page in AppPages.Order)

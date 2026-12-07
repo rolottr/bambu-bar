@@ -45,25 +45,19 @@ public static class PanelText
     // MARK: Fleet (FleetPage.swift)
 
     /// <summary>Where the printer sorts in the fleet: what needs a person first, then what finishes soonest.</summary>
-    public static (int Group, int Minutes) AttentionRank(PrinterSession session)
+    public static (int Group, int Minutes, int SubOrder) AttentionRank(PrinterStore store, PrinterSession session) =>
+        TraySummary.AttentionRank(store, session);
+
+    public static bool NeedsAttention(PrinterSession session)
     {
-        if (session.Status is not { } s || !session.IsOnline)
-            return session.Phase is PrinterConnection.Phase.Connecting ? (5, 0) : (6, 0);
-        if (s.State == JobState.Failed && !s.Canceled) return (0, 0);
-        if (s.State == JobState.Paused || s.MostSevereIssue is { Severity: <= IssueSeverity.Serious }) return (1, 0);
-        return s.State switch
-        {
-            JobState.Printing or JobState.Preparing => (2, s.RemainingMinutes),
-            JobState.Finished => (3, 0),
-            _ => (4, 0),
-        };
+        if (session.Status is not { } s || !session.IsOnline) return false;
+        return (s.State == JobState.Failed && !s.Canceled)
+            || s.State == JobState.Paused
+            || s.MostSevereIssue is { Severity: <= IssueSeverity.Serious };
     }
 
-    public static bool NeedsAttention(PrinterSession session) => AttentionRank(session).Group <= 1;
-
     /// <summary>Every printer, the ones that need someone first, then by soonest finish, then by name.</summary>
-    public static List<PrinterSession> FleetOrder(PrinterStore store) =>
-        [.. store.Sessions.OrderBy(AttentionRank).ThenBy(s => s.Config.Name, NaturalComparer.Instance)];
+    public static List<PrinterSession> FleetOrder(PrinterStore store) => TraySummary.FleetOrder(store);
 
     /// <summary>"6 printing · 1 paused · 2 finished · 1 offline".</summary>
     public static string FleetSummary(PrinterStore store)
@@ -76,11 +70,11 @@ public static class PanelText
             if (n > 0) parts.Add(title(n));
         }
         bool Online(PrinterSession s, params JobState[] states) => s.IsOnline && s.Status is { } st && states.Contains(st.State);
-        Add(n => Loc.P("%lld need attention", n), s => AttentionRank(s).Group == 0);
+        Add(n => Loc.P("%lld need attention", n), s => AttentionRank(store, s).Group == 0);
         Add(n => Loc.P("%lld printing", n), s => Online(s, JobState.Printing, JobState.Preparing));
         Add(n => Loc.P("%lld paused", n), s => Online(s, JobState.Paused));
-        Add(n => Loc.P("%lld finished", n), s => Online(s, JobState.Finished));
-        Add(n => Loc.P("%lld ready", n), s => Online(s, JobState.Idle));
+        Add(n => Loc.P("%lld finished", n), s => Online(s, JobState.Finished) && !TraySummary.IsStaleFinished(store, s));
+        Add(n => Loc.P("%lld ready", n), s => Online(s, JobState.Idle) || (Online(s, JobState.Finished) && TraySummary.IsStaleFinished(store, s)));
         Add(n => Loc.F("%lld offline", n), s => !s.IsOnline);
         return string.Join(" · ", parts);
     }

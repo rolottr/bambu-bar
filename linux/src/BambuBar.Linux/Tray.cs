@@ -54,7 +54,7 @@ internal sealed class Tray : IStatusItem, IDisposable
     private bool _disposed;
     private readonly Signal _icon = new(), _overlay = new(), _title = new(), _tooltip = new();
     private readonly Signal<string> _status = new();
-    private string _lastTitle = "", _lastIcon = "";
+    private string _lastTitle = "", _lastTooltip = "", _lastIcon = "";
     public ObjectPath ObjectPath => new("/StatusNotifierItem");
     public bool Available { get; private set; }
 
@@ -105,11 +105,14 @@ internal sealed class Tray : IStatusItem, IDisposable
             return string.Join(" · ", parts);
         }
     }
+    private string TooltipText => TraySummary.LinuxTooltip(_store);
     private void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
         if (_disposed) return;
         var title = Title;
-        if (_lastTitle != title) { _lastTitle = title; _title.Emit(); _tooltip.Emit(); }
+        if (_lastTitle != title) { _lastTitle = title; _title.Emit(); }
+        var tooltip = TooltipText;
+        if (_lastTooltip != tooltip) { _lastTooltip = tooltip; _tooltip.Emit(); }
         var icon = IconName;
         if (_lastIcon != icon) { _lastIcon = icon; _icon.Emit(); }
     }
@@ -131,7 +134,7 @@ internal sealed class Tray : IStatusItem, IDisposable
         ["AttentionIconName"] = IconName,
         ["AttentionIconPixmap"] = Array.Empty<(int, int, byte[])>(),
         ["AttentionMovieName"] = "",
-        ["ToolTip"] = (IconName, Array.Empty<(int, int, byte[])>(), "Bambu Bar", Title),
+        ["ToolTip"] = (IconName, Array.Empty<(int, int, byte[])>(), "Bambu Bar", TooltipText),
         ["IconAccessibleDesc"] = Title,
         ["AttentionAccessibleDesc"] = Title,
         ["OverlayIconAccessibleDesc"] = "",

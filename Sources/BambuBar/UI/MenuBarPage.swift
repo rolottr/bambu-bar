@@ -39,7 +39,7 @@ struct MenuBarPage: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(spacing: 6) {
                             Text("Printer in the menu bar").font(.system(size: 12.5))
-                            SettingsHelpButton("Automatic shows whichever printer is busy (paused first, then printing), otherwise the last selected printer.")
+                            SettingsHelpButton("Automatic shows whichever printer needs attention or is finishing soonest, otherwise the last selected printer.")
                         }
                         Picker("Printer in the menu bar", selection: $store.menuBarSerial) {
                             Text("Automatic").tag(String?.none)

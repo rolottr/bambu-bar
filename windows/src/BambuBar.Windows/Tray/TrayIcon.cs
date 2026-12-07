@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.IO;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using BambuBar.Core;
 using BambuBar.Core.App;
 using BambuBar.AppWindow;
@@ -18,6 +19,7 @@ public sealed partial class TrayIcon : IDisposable
 {
     private readonly PrinterStore _store;
     private readonly Forms.NotifyIcon _icon = new() { Visible = false };
+    private readonly DispatcherTimer _agingTimer;
     private System.Drawing.Icon? _current;
     private string _lastKey = "";
     private bool _disposed;
@@ -47,10 +49,13 @@ public sealed partial class TrayIcon : IDisposable
             if (e.Button == Forms.MouseButtons.Left) OpenPanel?.Invoke();
         };
         // The menu (WinForms' first ContextMenuStrip: 200 ms on a slow machine) right after launch, not before the icon.
-        System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, () =>
         {
             if (!_disposed) EnsureMenu();
         });
+        // Re-evaluate finished -> ready aging periodically while any printer is still in fresh Finished state.
+        _agingTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMinutes(5) };
+        _agingTimer.Tick += (_, _) => Update();
         store.PropertyChanged += OnStoreChanged;
         foreach (var session in store.Sessions) session.PropertyChanged += OnStoreChanged;
         ((System.Collections.Specialized.INotifyCollectionChanged)store.Sessions).CollectionChanged += OnSessionsChanged;
@@ -177,11 +182,19 @@ public sealed partial class TrayIcon : IDisposable
     {
         // Gone: quitting stops the printers after the icon, and their last changes still come in.
         if (_disposed) return;
+        if (TraySummary.HasFreshFinished(_store))
+        {
+            if (!_agingTimer.IsEnabled) _agingTimer.Start();
+        }
+        else if (_agingTimer.IsEnabled)
+        {
+            _agingTimer.Stop();
+        }
         var session = _store.MenuBarSession;
         var look = TrayGlyph.For(session, _store.IsConfigured, ShowPercent);
         var light = TaskbarIsLight();
         var pixels = Forms.SystemInformation.SmallIconSize.Width;
-        var tooltip = Text(session);
+        var tooltip = Text(_store);
         var key = $"{look}|{light}|{pixels}|{tooltip}";
         if (key == _lastKey) return;
         _lastKey = key;
@@ -192,31 +205,15 @@ public sealed partial class TrayIcon : IDisposable
         previous?.Dispose();
     }
 
-    /// <summary>The icon's text: "Bambu Bar" over the tooltip line, as other tray icons say whose they are (OneDrive's).
-    /// It's also the icon's name for screen readers, which read the tray by its tooltips: "Bambu Bar, P2S Workshop ·
-    /// 64% · 1h 02m", like the Mac's VoiceOver label. NotifyIcon allows 127 characters.</summary>
-    public static string Text(PrinterSession? session)
-    {
-        var line = Tooltip(session);
-        var text = line.StartsWith("Bambu Bar", StringComparison.Ordinal) ? line : "Bambu Bar\n" + line;
-        return text.Length > 127 ? text[..126] + "…" : text;
-    }
+    /// <summary>The icon's text across every configured printer: "Bambu Bar" over one line per printer (sorted by
+    /// attention and soonest finish, aged finished prints shown as Ready), clamped cleanly to NotifyIcon's 127-char limit.</summary>
+    public static string Text(PrinterStore store) => TraySummary.WindowsText(store);
 
-    /// <summary>"P2S Workshop · 64% · 1h 02m · done 14:32", or the link state.</summary>
-    public static string Tooltip(PrinterSession? session)
-    {
-        if (session is null) return "Bambu Bar · " + Loc.T("No printer set up");
-        if (session.Status is not { } s || !session.IsOnline) return $"{session.Config.Name} · {session.LinkSummary}";
-        var parts = new List<string> { session.Config.Name };
-        if (s.State.IsActive())
-        {
-            parts.Add(s.State == JobState.Paused ? s.State.Title() : $"{s.Progress}%");
-            if (s.RemainingMinutes > 0 && s.State != JobState.Paused) parts.Add(Format.Duration(s.RemainingMinutes));
-            if (s.State == JobState.Printing && s.EstimatedEnd is { } end) parts.Add(Loc.F("Done %@", Format.Finish(end)));
-        }
-        else parts.Add(s.StateTitle);
-        return string.Join(" · ", parts);
-    }
+    /// <summary>Single-printer tooltip text (used by the Tray settings page live preview).</summary>
+    public static string Text(PrinterSession? session) => TraySummary.WindowsText(session);
+
+    /// <summary>"P2S Workshop · 64% · 1h 02m · Done 14:32", or the link state.</summary>
+    public static string Tooltip(PrinterSession? session) => TraySummary.SingleLine(session);
 
     /// <summary>The taskbar follows "Choose your default Windows mode", not the apps' mode.</summary>
     private static bool TaskbarIsLight()
@@ -246,6 +243,7 @@ public sealed partial class TrayIcon : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _agingTimer.Stop();
         _store.PropertyChanged -= OnStoreChanged;
         foreach (var session in _store.Sessions) session.PropertyChanged -= OnStoreChanged;
         ((System.Collections.Specialized.INotifyCollectionChanged)_store.Sessions).CollectionChanged -= OnSessionsChanged;
