@@ -144,6 +144,7 @@ public sealed class PolarClient(HttpMessageHandler? handler = null, Func<string,
     {
         fields["organization_id"] = PolarConfiguration.OrganizationId;
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(Endpoint, operation));
+        request.Headers.Add("Polar-Version", "2026-10");
         request.Content = new ByteArrayContent(Encoding.UTF8.GetBytes(fields.ToJsonString()));
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
         int status;

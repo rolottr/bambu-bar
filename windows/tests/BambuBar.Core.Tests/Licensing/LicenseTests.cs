@@ -319,6 +319,7 @@ public class LicenseTests
         var result = await api.ValidateAsync(Saved(), ct);
         result.Verify(ActivationId, FixedNow);
         Assert.Equal("https://api.polar.sh/v1/customer-portal/license-keys/validate", http.LastRequest?.RequestUri?.ToString());
+        Assert.Equal("2026-10", Assert.Single(http.LastRequest!.Headers.GetValues("Polar-Version")));
         Assert.Equal(HttpMethod.Post, http.LastRequest?.Method);
         Assert.Equal("application/json", http.LastRequest?.Content?.Headers.ContentType?.ToString());
         Assert.Null(http.LastRequest?.Headers.Authorization);
@@ -331,6 +332,8 @@ public class LicenseTests
 
         http.Status = HttpStatusCode.NotFound;
         await api.DeactivateAsync(Saved(), ct); // Portal already removed it.
+        Assert.Equal(new Uri(PolarClient.Endpoint, "deactivate"), http.LastRequest?.RequestUri);
+        Assert.Equal("2026-10", Assert.Single(http.LastRequest!.Headers.GetValues("Polar-Version")));
         var e = await Assert.ThrowsAsync<LicenseException>(() => api.ValidateAsync(Saved(), ct));
         Assert.Equal(LicenseFailure.Rejected, e.Failure); // 404 must reject validation.
         http.Status = HttpStatusCode.Forbidden;
@@ -366,6 +369,7 @@ public class LicenseTests
         Assert.Equal(ActivationId, activation.Id);
         Assert.Equal(new DateTimeOffset(2030, 1, 1, 12, 30, 0, TimeSpan.Zero), activation.LicenseKey.ExpiresAt);
         Assert.Equal("https://api.polar.sh/v1/customer-portal/license-keys/activate", http.LastRequest?.RequestUri?.ToString());
+        Assert.Equal("2026-10", Assert.Single(http.LastRequest!.Headers.GetValues("Polar-Version")));
         Assert.Equal("test-key", http.LastBody.GetProperty("key").GetString());
         Assert.Equal("Windows · 01234567", http.LastBody.GetProperty("label").GetString());
         Assert.Equal("0123456789abcdef", http.LastBody.GetProperty("conditions").GetProperty("installation_id").GetString());
