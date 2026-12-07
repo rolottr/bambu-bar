@@ -473,6 +473,7 @@ struct LicenseTests {
         try result.verify(activationID: activationID, now: fixedNow)
         #expect(PolarHTTPFixture.lastRequest?.url?.absoluteString == "https://api.polar.sh/v1/customer-portal/license-keys/validate")
         #expect(PolarHTTPFixture.lastRequest?.value(forHTTPHeaderField: "Authorization") == nil)
+        #expect(PolarHTTPFixture.lastRequest?.value(forHTTPHeaderField: "Polar-Version") == "2026-10")
         #expect(PolarHTTPFixture.lastBody?["activation_id"] as? String == activationID)
         #expect(PolarHTTPFixture.lastBody?["benefit_id"] as? String == PolarConfiguration.benefitID)
         #expect(PolarHTTPFixture.lastBody?["organization_id"] as? String == PolarConfiguration.organizationID)
@@ -514,6 +515,39 @@ struct LicenseTests {
         PolarHTTPFixture.response = Data()
         do { _ = try await api.validate(saved()); Issue.record("503 must be an outage") }
         catch LicenseError.unavailable {} catch { Issue.record("Unexpected error: \(error)") }
+    }
+
+    @Test func publicClientPinsPolarVersionHeaderOnActivateValidateAndDeactivate() async throws {
+        PolarHTTPFixture.reset()
+        let session = PolarClient.makeSession(protocolClasses: [PolarHTTPFixture.self])
+        defer { session.invalidateAndCancel() }
+        let api = PolarClient(session: session)
+
+        let activateJSON = """
+        {"id":"\(activationID)","license_key":{"organization_id":"\(PolarConfiguration.organizationID)",
+         "benefit_id":"\(PolarConfiguration.benefitID)","status":"granted","expires_at":null,"activation":null}}
+        """
+        PolarHTTPFixture.status = 200
+        PolarHTTPFixture.response = Data(activateJSON.utf8)
+        _ = try await api.activate(key: "test-key", installationID: "installation")
+        #expect(PolarHTTPFixture.lastRequest?.url?.absoluteString == "https://api.polar.sh/v1/customer-portal/license-keys/activate")
+        #expect(PolarHTTPFixture.lastRequest?.value(forHTTPHeaderField: "Polar-Version") == "2026-10")
+
+        let validateJSON = """
+        {"organization_id":"\(PolarConfiguration.organizationID)","benefit_id":"\(PolarConfiguration.benefitID)",
+         "status":"granted","expires_at":null,"activation":{"id":"\(activationID)"}}
+        """
+        PolarHTTPFixture.status = 200
+        PolarHTTPFixture.response = Data(validateJSON.utf8)
+        _ = try await api.validate(saved())
+        #expect(PolarHTTPFixture.lastRequest?.url?.absoluteString == "https://api.polar.sh/v1/customer-portal/license-keys/validate")
+        #expect(PolarHTTPFixture.lastRequest?.value(forHTTPHeaderField: "Polar-Version") == "2026-10")
+
+        PolarHTTPFixture.status = 204
+        PolarHTTPFixture.response = Data()
+        try await api.deactivate(saved())
+        #expect(PolarHTTPFixture.lastRequest?.url?.absoluteString == "https://api.polar.sh/v1/customer-portal/license-keys/deactivate")
+        #expect(PolarHTTPFixture.lastRequest?.value(forHTTPHeaderField: "Polar-Version") == "2026-10")
     }
 
     @Test func captivePortalNonJSONAndMalformed200AreNeverRefusals() async throws {

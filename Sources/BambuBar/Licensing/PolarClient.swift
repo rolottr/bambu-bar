@@ -9,6 +9,7 @@ enum PolarConfiguration {
     static let checkoutURL = URL(string: "https://buy.polar.sh/polar_cl_vhx7SBcybHor1sLFyf4INLiI3ixoCza9zob3w42Z28x")!
     static let portalURL = URL(string: "https://polar.sh/nina-labs-ai-llc/portal")!
     static let apiBase = "https://api.polar.sh/v1/customer-portal/license-keys/"
+    static let apiVersion = "2026-10"
 
     static func validBenefit(_ id: String) -> Bool {
         UUID(uuidString: id) != nil && id.lowercased() != productID.lowercased()
@@ -145,6 +146,7 @@ struct PolarClient: LicenseAPI {
         request.timeoutInterval = 20
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(PolarConfiguration.apiVersion, forHTTPHeaderField: "Polar-Version")
         request.httpBody = try JSONSerialization.data(withJSONObject: fields)
 
         let bytes: URLSession.AsyncBytes
