@@ -64,7 +64,7 @@ final class ModelReportTests: XCTestCase {
         let expected = [
             "O1C": twoBars, "O1D": twoBars, "O1E": twoBars, "O1S": twoBars,
             "BL-P001": withToolhead, "BL-P002": withToolhead, "C13": withToolhead,
-            "N6": withToolhead, "N7": withToolhead, "N10": withToolhead,
+            "N6": withToolhead, "N7": withToolhead, "N10": withToolhead, "N11": withToolhead,
             "C11": chamberOnly, "C12": chamberOnly, "N1": chamberOnly, "N2S": chamberOnly, "N9": chamberOnly,
         ]
         XCTAssertEqual(Set(expected.keys), Set(PrinterModel.all.map(\.code)))
@@ -153,20 +153,100 @@ final class ModelReportTests: XCTestCase {
         XCTAssertNotNil(h3c.circulationFan)
     }
 
-    /// The fleet's H3C with an AMS-B instead (reconstructed from Bambu Studio's source, no report yet): type 7, its
-    /// slots at `tray_exist_bits` 37 and up, numbered 1, 2…, and no humidity or temperature it didn't send.
-    func testH3CWithTheAMSB() throws {
-        let h3c = try XCTUnwrap(try reports().first { $0.status.ams.first?.kind == .amsB }).status
-        let unit = try XCTUnwrap(h3c.ams.first)
-        XCTAssertEqual(unit.title, "AMS-B")
-        XCTAssertEqual(unit.spools.filter(\.isLoaded).map(\.slot), [0, 2, 3, 5])
-        XCTAssertEqual(unit.spools.map(\.label), (1...9).map(String.init))
-        XCTAssertNil(unit.humidity)
-        XCTAssertNil(unit.humidityLevel)
-        XCTAssertNil(unit.temperature)
-        let active = try XCTUnwrap(h3c.activeSpool)
+    /// The fleet's P3C with its 7-slot AMS 3P (reconstructed from Bambu Studio's N11 profile): type 7, its slots
+    /// at `tray_exist_bits` 37 and up, numbered 1–7, per-zone ambient humidity/temperature, four fans (including
+    /// left aux, no separate chamber circulation fan), and no chamber heater target.
+    func testP3CWithTheAMS3P() throws {
+        let p3cReports = try reports().filter { $0.model.code == "N11" }
+        let p3c = try XCTUnwrap(p3cReports.first { $0.status.ams.first?.dryingMinutesLeft == 0 }).status
+        let unit = try XCTUnwrap(p3c.ams.first)
+        XCTAssertEqual(unit.kind, .ams3p)
+        XCTAssertEqual(unit.title, "AMS 3P")
+        XCTAssertEqual(unit.spools.filter(\.isLoaded).map(\.slot), [0, 2, 3, 5, 6])
+        XCTAssertEqual(unit.spools.map(\.label), (1...7).map(String.init))
+        XCTAssertEqual(unit.spools.map(\.slotName), (1...7).map { "Slot \($0)" })
+        XCTAssertEqual(PrinterModel.find(code: "N11")?.filamentSystemsText, "AMS 3P, AMS, AMS 2 Pro, AMS HT")
+        XCTAssertEqual(unit.humidity, 38)
+        XCTAssertEqual(unit.humidityLevel, 4)
+        XCTAssertEqual(unit.temperature, 25.4)
+        XCTAssertEqual(unit.dryingMinutesLeft, 0)
+        XCTAssertNotNil(p3c.leftAuxFan)
+        XCTAssertNil(p3c.circulationFan)
+        XCTAssertNotNil(p3c.chamber)
+        XCTAssertNil(p3c.chamberTarget)
+        let active = try XCTUnwrap(p3c.activeSpool)
         XCTAssertEqual(active.slot, 2)
         XCTAssertEqual(active.material, "PETG")
+    }
+
+    /// The fleet's P3C with the optional HT drying module (`device.ht`, Bambu Studio's DevDryer.cpp): reports drying
+    /// time left and the dryer's active temperature and humidity on the AMS 3P unit.
+    func testP3CWithHTDryerModule() throws {
+        let p3c = try XCTUnwrap(try reports().first { $0.model.code == "N11" && ($0.status.ams.first?.dryingMinutesLeft ?? 0) > 0 }).status
+        let unit = try XCTUnwrap(p3c.ams.first)
+        XCTAssertEqual(unit.kind, .ams3p)
+        XCTAssertEqual(unit.title, "AMS 3P")
+        XCTAssertEqual(unit.dryingMinutesLeft, 185)
+        XCTAssertEqual(unit.temperature, 65.0)
+        XCTAssertEqual(unit.humidity, 18)
+        XCTAssertEqual(unit.humidityLevel, 1)
+        let active = try XCTUnwrap(p3c.activeSpool)
+        XCTAssertEqual(active.slot, 1)
+        XCTAssertEqual(active.material, "PLA")
+
+        // An idle HT module (DryStatus::Off in state bits 2-5) does not report drying time left, and legacy "amsB" decodes as ams3p.
+        var doc = ReportDocument()
+        doc.apply(["info": ["command": "get_version", "module": [["name": "n11a", "product_name": "AMS 3P", "sw_ver": "01.00.00.00"]]]])
+        doc.apply(["print": [
+            "gcode_state": "IDLE",
+            "ams": ["ams": [["id": "33", "tray": [["id": "0", "tray_type": ""]]]], "tray_exist_bits": "0"],
+            "device": ["ht": ["state": 1, "remain_time": 42, "temp_cur": "27.5", "humidity_raw": "33", "humidity_level": "3"]],
+        ]])
+        let idle = ReportParser.status(from: doc, hms: .shared)
+        let idleUnit = try XCTUnwrap(idle.ams.first)
+        XCTAssertEqual(idleUnit.kind, .ams3p)
+        XCTAssertEqual(idleUnit.dryingMinutesLeft, 0)
+        XCTAssertEqual(idleUnit.temperature, 27.5)
+        XCTAssertEqual(idleUnit.humidity, 33)
+        XCTAssertEqual(idleUnit.humidityLevel, 3)
+
+        let legacyKind = try JSONDecoder().decode(AMSKind.self, from: Data(#""amsB""#.utf8))
+        XCTAssertEqual(legacyKind, .ams3p)
+
+        // When the HT module is actively running (state bits 2-5 non-zero) even at remain_time 0, its readings take precedence over zone_info.
+        var activeZeroDoc = ReportDocument()
+        activeZeroDoc.apply(["info": ["command": "get_version", "module": [["name": "n11a/33", "product_name": "AMS 3P", "sw_ver": "01.00.00.00"]]]])
+        activeZeroDoc.apply(["print": [
+            "gcode_state": "RUNNING",
+            "ams": ["ams": [[
+                "id": "33",
+                "zone_info": [["humidity_raw": "44", "humidity": "2", "temp": "25.0"]],
+                "tray": [["id": "0", "tray_type": ""]],
+            ]], "tray_exist_bits": "0"],
+            "device": ["ht": ["state": 9, "remain_time": 0, "temp_cur": "58.0", "humidity_raw": "19", "humidity_level": "5"]],
+        ]])
+        let activeZero = try XCTUnwrap(ReportParser.status(from: activeZeroDoc, hms: .shared).ams.first)
+        XCTAssertEqual(activeZero.kind, .ams3p)
+        XCTAssertEqual(activeZero.dryingMinutesLeft, 0)
+        XCTAssertEqual(activeZero.temperature, 58.0)
+        XCTAssertEqual(activeZero.humidity, 19)
+        XCTAssertEqual(activeZero.humidityLevel, 1)
+
+        // When the HT module is idle (state bits 2-5 == 0) alongside zone_info, the dampest sensor wins.
+        var dampZoneDoc = ReportDocument()
+        dampZoneDoc.apply(["print": [
+            "gcode_state": "IDLE",
+            "ams": ["ams": [[
+                "id": "33", "type": 7,
+                "zone_info": [["humidity_raw": "48", "humidity": "1", "temp": "24.5"]],
+                "tray": [["id": "0", "tray_type": ""]],
+            ]], "tray_exist_bits": "0"],
+            "device": ["ht": ["state": 1, "remain_time": 0, "temp_cur": "26.0", "humidity_raw": "30", "humidity_level": "4"]],
+        ]])
+        let dampZone = try XCTUnwrap(ReportParser.status(from: dampZoneDoc, hms: .shared).ams.first)
+        XCTAssertEqual(dampZone.humidity, 48)
+        XCTAssertEqual(dampZone.humidityLevel, 5)
+        XCTAssertEqual(dampZone.temperature, 24.5)
     }
 
     /// Numbers that aren't: "nan" and "inf" from a printer must not reach the widget snapshot (JSONEncoder

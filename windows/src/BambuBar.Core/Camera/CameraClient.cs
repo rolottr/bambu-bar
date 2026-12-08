@@ -10,7 +10,7 @@ namespace BambuBar.Core.Camera;
 /// <summary>How a printer serves its camera on the LAN.</summary>
 public enum CameraTransport
 {
-    /// <summary>RTSP over TLS on port 322 with H.264/H.265 video (X1, H2, P2S, X2D). Needs "LAN Only Liveview" on.</summary>
+    /// <summary>RTSP over TLS on port 322 with H.264/H.265 video (X1, H2, P2S, P3C, H3C, X2D). Needs "LAN Only Liveview" on.</summary>
     Rtsps,
     /// <summary>A proprietary TLS stream of JPEG frames on port 6000 (P1, A1).</summary>
     Jpeg,

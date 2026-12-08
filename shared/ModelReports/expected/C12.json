@@ -5,7 +5,7 @@
     {
       "dryingMinutesLeft" : 0,
       "humidity" : null,
-      "humidityLevel" : 4,
+      "humidityLevel" : 2,
       "id" : 0,
       "kind" : "ams",
       "spools" : [
@@ -103,7 +103,7 @@
           "weight" : 1000
         }
       ],
-      "temperature" : 25.199999999999999,
+      "temperature" : 28.300000000000001,
       "title" : "AMS A"
     }
   ],
@@ -171,5 +171,5 @@
   "taskID" : "100001",
   "totalLayers" : 240,
   "updateAvailable" : false,
-  "wifiSignal" : -70
+  "wifiSignal" : -65
 }

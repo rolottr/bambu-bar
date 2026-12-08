@@ -134,7 +134,7 @@ struct ModelCard: View {
             VStack(spacing: 9) {
                 DetailRow(title: "Bed", value: String(localized: "Up to \(model.bedMax) °C"), symbol: "heat.waves")
                 DetailRow(title: "Fans", value: fans, symbol: "fan")
-                DetailRow(title: "Filament", value: model.usesAMSLite ? "AMS Lite" : "AMS, AMS 2 Pro, AMS HT", symbol: "circle.circle")
+                DetailRow(title: "Filament", value: model.filamentSystemsText, symbol: "circle.circle")
             }
             .panel(radius: 16, padding: 13)
         }
@@ -177,8 +177,8 @@ struct FanStrip: View {
 
     var body: some View {
         let fans = status.fanReadings
-        // Five fans (the H3C) leave too little room for a name and its speed side by side: the speed goes below.
-        let stacked = fans.count > 4
+        // Four or more fans (P3C, H3C) leave too little room for a name and its speed side by side: the speed goes below.
+        let stacked = fans.count > 3
         HStack(alignment: .center, spacing: stacked ? 10 : 12) {
             Image(systemName: "fan.fill").font(.system(size: 11, weight: .semibold))
                 .foregroundStyle((status.partFan ?? 0) > 0 ? Palette.chamber : .secondary)
@@ -236,8 +236,8 @@ struct FanReading: Identifiable {
 
 extension PrinterStatus {
     /// Part cooling, then the aux and chamber fans where the model has them, and the hotend fan when one of
-    /// those is missing (the A series reports only part cooling and hotend). The H3C has two aux fans and, besides
-    /// the exhaust, a chamber fan, named as Bambu Studio does.
+    /// those is missing (the A series reports only part cooling and hotend). The H3C and P3C have two aux fans,
+    /// and the H3C also has a separate chamber fan beside the exhaust, named as Bambu Studio does.
     var fanReadings: [FanReading] {
         var fans = [FanReading(id: "part", title: "Part", value: partFan)]
         if let auxFan { fans.append(FanReading(id: "aux", title: leftAuxFan == nil ? "Aux" : "Aux R", value: auxFan)) }

@@ -198,6 +198,30 @@ T.test("Large: tiles, AMS, footer; the info box when not live", function()
 	T.ok(not shown(v, "Tile1"))
 end)
 
+T.test("Large: 7-slot AMS 3P (P3C) shows all seven spools and hides unused 8-9", function()
+	local v = render("printing", "Large", 0, function(s)
+		s.ams = { title = "AMS 3P", humidity = "38%" }
+		s.spools = {}
+		for i = 1, 7 do
+			s.spools[i] = {
+				label = tostring(i), color = "#21CC6B", colors = { "#21CC6B" },
+				name = i == 2 and "Empty" or "PLA", amount = i == 2 and "2" or "850 g",
+				fraction = i == 2 and nil or 0.85, active = i == 7, empty = i == 2,
+				tooltip = "Slot " .. i,
+			}
+		end
+	end)
+	T.eq(v.out.AmsTitle.Text, "AMS 3P")
+	for i = 1, 7 do
+		T.ok(shown(v, "Spool" .. i), "Spool" .. i .. " shown")
+		T.ok(shown(v, "SpoolMat" .. i), "SpoolMat" .. i .. " shown")
+		T.ok(shown(v, "SpoolAmt" .. i), "SpoolAmt" .. i .. " shown")
+	end
+	T.eq(v.out.SpoolMat7.Text, "PLA")
+	T.ok(not shown(v, "Spool8"), "Spool8 hidden")
+	T.ok(not shown(v, "Spool9"), "Spool9 hidden")
+end)
+
 T.test("multicolour spools get a gradient; empty slots a dashed ring", function()
 	local o = BB.spoolOptions({ color = "#F7B32B", colors = { "#F7B32B", "#E86F9A", "#7D6BD6" }, fraction = 0.64 }, 36, true)
 	T.eq(o.SpoolColors, "45 | F7B32BFF ; 0 | E86F9AFF ; 0.5 | 7D6BD6FF ; 1")

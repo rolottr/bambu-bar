@@ -443,10 +443,11 @@ export default class BambuBarExtension extends Extension {
                 const title = label(unit.title.toUpperCase(), 'bambu-ams-title');
                 title.x_expand = true;
                 head.add_child(title);
-                const climate = [unit.humidity != null ? `${unit.humidity}% RH` : '', unit.temperature != null ? `${Math.round(unit.temperature)}°` : ''].filter(Boolean).join(' · ');
+                const climate = unit.climate || [unit.humidity != null ? `${unit.humidity}% RH` : '', unit.temperature != null ? `${Math.round(unit.temperature)}°` : ''].filter(Boolean).join(' · ');
                 head.add_child(label(climate, 'bambu-muted bambu-small'));
                 card.add_child(head);
-                const spools = box(false, 'bambu-spool-row');
+                const compact = (unit.spools?.length ?? 0) > 4;
+                const spools = box(false, compact ? 'bambu-spool-row compact' : 'bambu-spool-row');
                 for (const spool of unit.spools) spools.add_child(this._spool(spool));
                 if (index === units.length - 1 && p.external) {
                     spools.add_child(new St.Widget({style_class: 'bambu-spool-divider'}));
@@ -510,14 +511,16 @@ export default class BambuBarExtension extends Extension {
         const column = box(true, 'bambu-spool');
         column.x_expand = true;
         column.accessible_name = `${spool.slot}: ${spool.detail}`;
+        const loaded = spool.loaded !== false;
         const color = /^[0-9a-f]{6}/i.test(spool.color ?? '') ? spool.color.slice(0, 6) : '888888';
         const rim = new St.Bin({style_class: 'bambu-spool-rim', x_align: Clutter.ActorAlign.CENTER});
-        const disc = new St.Bin({style_class: 'bambu-spool-disc', style: `background-color: #${color};`});
-        disc.set_child(new St.Widget({style_class: 'bambu-spool-hub', x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER}));
+        if (spool.active) rim.style = 'border-color: #21cc6b;';
+        const disc = new St.Bin({style_class: loaded ? 'bambu-spool-disc' : 'bambu-spool-disc empty', style: loaded ? `background-color: #${color};` : ''});
+        if (loaded) disc.set_child(new St.Widget({style_class: 'bambu-spool-hub', x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER}));
         rim.set_child(disc);
         column.add_child(rim);
-        column.add_child(label(spool.loaded ? spool.name : '—', 'bambu-spool-material'));
-        column.add_child(label(spool.remaining, 'bambu-spool-amount bambu-muted'));
+        column.add_child(label(loaded ? spool.name : (spool.label || '—'), 'bambu-spool-material'));
+        column.add_child(label(loaded ? spool.remaining : '—', 'bambu-spool-amount bambu-muted'));
         return column;
     }
 

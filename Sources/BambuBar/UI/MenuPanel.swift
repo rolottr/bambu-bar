@@ -503,13 +503,14 @@ struct FilamentStrip: View {
             ForEach(status.ams) { unit in
                 VStack(alignment: .leading, spacing: 8) {
                     SectionLabel(verbatim: unit.title, trailing: climate(unit))
+                    let compact = unit.spools.count > 6
                     HStack(spacing: 0) {
                         ForEach(unit.spools) { spool in
-                            spoolColumn(spool)
+                            spoolColumn(spool, swatchSize: compact ? 30 : 34)
                         }
                         if unit.id == status.ams.last?.id, let ext = status.externalSpool, ext.isLoaded {
                             Divider().frame(height: 40).padding(.horizontal, 4)
-                            spoolColumn(ext)
+                            spoolColumn(ext, swatchSize: compact ? 30 : 34)
                         }
                     }
                 }
@@ -530,10 +531,10 @@ struct FilamentStrip: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    private func spoolColumn(_ spool: Spool) -> some View {
+    private func spoolColumn(_ spool: Spool, swatchSize: CGFloat = 34) -> some View {
         let active = spool.id == status.activeSpoolID && status.state.isActive
         return VStack(spacing: 4) {
-            SpoolSwatch(spool: spool, active: active, size: 34)
+            SpoolSwatch(spool: spool, active: active, size: swatchSize)
                 .overlay(alignment: .topTrailing) {
                     if active {
                         Circle().fill(Palette.accent).frame(width: 8, height: 8)
@@ -545,10 +546,13 @@ struct FilamentStrip: View {
                 .font(.system(size: 10.5, weight: .semibold))
                 .foregroundStyle(spool.isLoaded ? .primary : .tertiary)
                 .lineLimit(1)
+                .minimumScaleFactor(0.75)
             Text(spool.amountText)
                 .font(.system(size: 10))
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
         }
         .frame(maxWidth: .infinity)
         .help(!spool.isLoaded ? String(localized: "\(spool.slotName): empty", comment: "AMS slot such as A1")

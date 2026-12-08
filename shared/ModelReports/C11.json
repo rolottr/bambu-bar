@@ -176,7 +176,7 @@
    "tray_weight": "0",
    "xcam_info": "000000000000000000000000"
   },
-  "wifi_signal": "-53dBm",
+  "wifi_signal": "-60dBm",
   "xcam": {
    "buildplate_marker_detector": true
   }

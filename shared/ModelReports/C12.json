@@ -7,10 +7,10 @@
      "check": 0,
      "chip_id": "0000000000000000000000000000000",
      "dry_time": 0,
-     "humidity": "2",
+     "humidity": "4",
      "id": "0",
      "info": "1001",
-     "temp": "25.2",
+     "temp": "28.3",
      "tray": [
       {
        "bed_temp": "0",
@@ -27,7 +27,7 @@
        "nozzle_temp_min": "190",
        "remain": 64,
        "state": 11,
-       "tag_uid": "8C2E8DA069B10100",
+       "tag_uid": "3830AE2702210100",
        "total_len": 330000,
        "tray_color": "FF6A13FF",
        "tray_diameter": "0.00",
@@ -37,7 +37,7 @@
        "tray_temp": "0",
        "tray_time": "0",
        "tray_type": "PLA",
-       "tray_uuid": "E6649F24777C41F1BF38A872319B593D",
+       "tray_uuid": "89BDCC8680B64306A417563CAC73154C",
        "tray_weight": "1000",
        "xcam_info": "000000000000000000000000"
       },
@@ -56,7 +56,7 @@
        "nozzle_temp_min": "190",
        "remain": 22,
        "state": 11,
-       "tag_uid": "60C0241C0BE90100",
+       "tag_uid": "215FA5E083540100",
        "total_len": 330000,
        "tray_color": "0056B8FF",
        "tray_diameter": "0.00",
@@ -66,7 +66,7 @@
        "tray_temp": "0",
        "tray_time": "0",
        "tray_type": "PLA",
-       "tray_uuid": "2A11B9B642F3406F844080DCAD18F697",
+       "tray_uuid": "A0DCBE183EE3491AB2E174A3CE23469E",
        "tray_weight": "1000",
        "xcam_info": "000000000000000000000000"
       },
@@ -112,7 +112,7 @@
        "nozzle_temp_min": "190",
        "remain": 91,
        "state": 11,
-       "tag_uid": "BFE1C4BAEFBA0100",
+       "tag_uid": "567666A74D460100",
        "total_len": 330000,
        "tray_color": "00B1B7FF",
        "tray_diameter": "0.00",
@@ -122,7 +122,7 @@
        "tray_temp": "0",
        "tray_time": "0",
        "tray_type": "PLA",
-       "tray_uuid": "81CB31C3E8744FE7B5D43983B0803A30",
+       "tray_uuid": "0B1684A39D4840A59DEAAE5AFE56F4E2",
        "tray_weight": "1000",
        "xcam_info": "000000000000000000000000"
       }
@@ -300,7 +300,7 @@
    "tray_weight": "0",
    "xcam_info": "000000000000000000000000"
   },
-  "wifi_signal": "-70dBm",
+  "wifi_signal": "-65dBm",
   "xcam": {
    "buildplate_marker_detector": true
   }

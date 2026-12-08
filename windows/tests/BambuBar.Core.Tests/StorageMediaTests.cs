@@ -11,7 +11,7 @@ public class StorageMediaTests
     public void OlderModelsTakeAMicroSdCard(string code) => Assert.Equal(StorageMedia.SdCard, PrinterModel.Find(code)!.Storage);
 
     [Theory]
-    [InlineData("N7"), InlineData("N6"), InlineData("O1D"), InlineData("O1E"), InlineData("O1C"), InlineData("O1S"), InlineData("N10"), InlineData("O1D-V2")]
+    [InlineData("N7"), InlineData("N11"), InlineData("N11-V2"), InlineData("N6"), InlineData("O1D"), InlineData("O1E"), InlineData("O1C"), InlineData("O1S"), InlineData("N10"), InlineData("O1D-V2")]
     public void NewerModelsTakeAUsbDrive(string code) => Assert.Equal(StorageMedia.UsbDrive, PrinterModel.Find(code)!.Storage);
 
     private static string Row(string code, bool? inserted) => (PrinterModel.Find(code)?.Storage).Describe(inserted);

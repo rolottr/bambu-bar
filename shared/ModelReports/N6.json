@@ -10,10 +10,10 @@
     {
      "dry_time": 0,
      "humidity": "3",
-     "humidity_raw": "47",
+     "humidity_raw": "23",
      "id": "0",
      "info": "1003",
-     "temp": "24.0",
+     "temp": "24.6",
      "tray": [
       {
        "bed_temp": "35",
@@ -30,7 +30,7 @@
        "nozzle_temp_min": "240",
        "remain": 70,
        "state": 11,
-       "tag_uid": "D5B7182815F40100",
+       "tag_uid": "FBB2A224FBF90100",
        "total_len": 330000,
        "tray_color": "489FDFFF",
        "tray_diameter": "1.75",
@@ -38,7 +38,7 @@
        "tray_info_idx": "GFB00",
        "tray_sub_brands": "ABS",
        "tray_type": "ABS",
-       "tray_uuid": "98AE053C282C4D6E8342F23457AB3339",
+       "tray_uuid": "651A1E9F95AC4A78A94FA8A8D6C1710B",
        "tray_weight": "1000",
        "xcam_info": "D007D007E803E8030000803F"
       },
@@ -57,7 +57,7 @@
        "nozzle_temp_min": "190",
        "remain": 76,
        "state": 11,
-       "tag_uid": "CBC6663E592C0100",
+       "tag_uid": "26DDBC56A33A0100",
        "total_len": 330000,
        "tray_color": "000000FF",
        "tray_diameter": "1.75",
@@ -65,7 +65,7 @@
        "tray_info_idx": "GFA01",
        "tray_sub_brands": "PLA Matte",
        "tray_type": "PLA",
-       "tray_uuid": "2A3023369F9847DDA2AB088F5C974D01",
+       "tray_uuid": "BD8C8C6BAAE24C488B2C7227F4B073FB",
        "tray_weight": "1000",
        "xcam_info": "D007D007E803E8030000803F"
       },
@@ -84,7 +84,7 @@
        "nozzle_temp_min": "230",
        "remain": 12,
        "state": 11,
-       "tag_uid": "20E0232B88840100",
+       "tag_uid": "85B06999F57D0100",
        "total_len": 330000,
        "tray_color": "ADB1B2FF",
        "tray_diameter": "1.75",
@@ -92,7 +92,7 @@
        "tray_info_idx": "GFG02",
        "tray_sub_brands": "PETG HF",
        "tray_type": "PETG",
-       "tray_uuid": "7878C5B82BA14E7AA08FDC329F1EBF2C",
+       "tray_uuid": "0D7EDC780380405EB78BC2C964B5DF80",
        "tray_weight": "1000",
        "xcam_info": "D007D007E803E8030000803F"
       },
@@ -523,7 +523,7 @@
     "xcam_info": "D007D007E803E8030000803F"
    }
   ],
-  "wifi_signal": "-66dBm",
+  "wifi_signal": "-63dBm",
   "xcam": {
    "allow_skip_parts": false,
    "buildplate_marker_detector": true,

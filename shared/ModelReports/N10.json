@@ -64,7 +64,7 @@
        "nozzle_temp_min": "240",
        "remain": 70,
        "state": 11,
-       "tag_uid": "05E1CA1A582E0100",
+       "tag_uid": "EE71A45834730100",
        "total_len": 330000,
        "tray_color": "489FDFFF",
        "tray_diameter": "1.75",
@@ -72,7 +72,7 @@
        "tray_info_idx": "GFB00",
        "tray_sub_brands": "ABS",
        "tray_type": "ABS",
-       "tray_uuid": "EC9A7E3F6A7A4B2E805AD8DF8B1C9BCE",
+       "tray_uuid": "D58D5E03791B4571B7C2D7A8F71ECE0F",
        "tray_weight": "1000",
        "xcam_info": "D007D007E803E8030000803F"
       },
@@ -91,7 +91,7 @@
        "nozzle_temp_min": "190",
        "remain": 76,
        "state": 11,
-       "tag_uid": "72A6821D32F90100",
+       "tag_uid": "BB6D5EA8FC3E0100",
        "total_len": 330000,
        "tray_color": "000000FF",
        "tray_diameter": "1.75",
@@ -99,7 +99,7 @@
        "tray_info_idx": "GFA01",
        "tray_sub_brands": "PLA Matte",
        "tray_type": "PLA",
-       "tray_uuid": "370C9AD1E6094C978A49FFDF1447E6F6",
+       "tray_uuid": "94E79E587293480FB8F00D4C727FF181",
        "tray_weight": "1000",
        "xcam_info": "D007D007E803E8030000803F"
       },
@@ -118,7 +118,7 @@
        "nozzle_temp_min": "190",
        "remain": 64,
        "state": 11,
-       "tag_uid": "7A467254B6930100",
+       "tag_uid": "86BA84BD8DC00100",
        "total_len": 330000,
        "tray_color": "FF6A13FF",
        "tray_diameter": "1.75",
@@ -126,7 +126,7 @@
        "tray_info_idx": "GFA00",
        "tray_sub_brands": "PLA Basic",
        "tray_type": "PLA",
-       "tray_uuid": "FB2EF238044340519B14EA4E2AFB7592",
+       "tray_uuid": "64DA7F17EAC34586A30C49F758F0A006",
        "tray_weight": "1000",
        "xcam_info": "D007D007E803E8030000803F"
       },
@@ -145,7 +145,7 @@
        "nozzle_temp_min": "190",
        "remain": 35,
        "state": 11,
-       "tag_uid": "19FFD895AF460100",
+       "tag_uid": "20499A5364F00100",
        "total_len": 330000,
        "tray_color": "EAECEBFF",
        "tray_diameter": "1.75",
@@ -153,7 +153,7 @@
        "tray_info_idx": "GFA05",
        "tray_sub_brands": "PLA Silk",
        "tray_type": "PLA",
-       "tray_uuid": "0A238DD5A9D5446799077B826F38B351",
+       "tray_uuid": "6857127A6B954D7A93DE039E2B4AE2CF",
        "tray_weight": "1000",
        "xcam_info": "D007D007E803E8030000803F"
       },
@@ -195,7 +195,7 @@
        "humidity": "1",
        "humidity_raw": "34",
        "info": "240002006",
-       "temp": "28.4",
+       "temp": "29.3",
        "zone_dry_info": "1",
        "zone_id": 0,
        "zone_slots": [
@@ -212,9 +212,9 @@
        "dry_sf_reason": [],
        "dry_time": 0,
        "humidity": "2",
-       "humidity_raw": "42",
+       "humidity_raw": "39",
        "info": "240002006",
-       "temp": "29.5",
+       "temp": "25.6",
        "zone_dry_info": "0",
        "zone_id": 1,
        "zone_slots": [
@@ -1085,7 +1085,7 @@
     "xcam_info": "000000000000000000000000"
    }
   ],
-  "wifi_signal": "-68dBm",
+  "wifi_signal": "-65dBm",
   "xcam": {
    "allow_skip_parts": false,
    "buildplate_marker_detector": true,

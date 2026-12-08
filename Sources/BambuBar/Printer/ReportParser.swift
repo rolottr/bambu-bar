@@ -117,7 +117,7 @@ enum ReportParser {
         if let c = s.chamber, c <= 0 || c > 120 { s.chamber = nil; s.chamberTarget = nil }
 
         // Fans: the `airduct` parts already report percent; the legacy fields are 0-15. Bambu Studio names a part
-        // by bits 4-11 of its id: 1 part cooling, 2 aux, 3 exhaust; the H3C adds 10 (left aux) and 15 (chamber).
+        // by bits 4-11 of its id: 1 part cooling, 2 aux, 3 exhaust; the P3C and H3C add 10 (left aux), and the H3C adds 15 (chamber).
         if let parts = (device?["airduct"] as? [String: Any])?["parts"] as? [[String: Any]], !parts.isEmpty {
             for part in parts {
                 guard let id = int(part["id"]), let state = int(part["state"]) else { continue }
@@ -171,8 +171,8 @@ enum ReportParser {
         if let ipcam = p["ipcam"] as? [String: Any], let url = string(ipcam["rtsp_url"]) {
             s.liveViewEnabled = url != "disable" && !url.isEmpty
         }
-        // The nozzle on the printing extruder: its `id` is the extruder's. The H3C also lists the hotends in its rack
-        // (ids 16 and up), in rack order, so the first entry isn't necessarily the mounted one.
+        // The nozzle on the printing extruder: its `id` is the extruder's. The H3C and P3C also list the hotends in
+        // their rack (ids 16 and up), in rack order, so the first entry isn't necessarily the mounted one.
         if let nozzles = (device?["nozzle"] as? [String: Any])?["info"] as? [[String: Any]],
            let n = nozzles.first(where: { int($0["id"]) == extruders.current }) ?? nozzles.first {
             s.nozzleDiameter = double(n["diameter"])
@@ -216,7 +216,7 @@ enum ReportParser {
                 describe(&spool)
                 return spool
             }.sorted { $0.slot < $1.slot }
-            // The AMS 3H measures each of its drying zones instead of the whole unit; show the dampest one.
+            // The AMS 3H (and AMS 3P) may measure per zone instead of the whole unit; show the dampest one.
             let zones = (u["zone_info"] as? [[String: Any]]) ?? []
             let sensor = u["humidity_raw"] != nil || u["humidity"] != nil || zones.isEmpty
                 ? u : zones.max { (int($0["humidity_raw"]) ?? -1) < (int($1["humidity_raw"]) ?? -1) } ?? u
@@ -226,14 +226,46 @@ enum ReportParser {
             if let l = level, l < 1 || l > 5 { level = nil }
             var temp = double(sensor["temp"])
             if let t = temp, t <= 0 || t > 100 { temp = nil }
+            var dryingMinutes = max(0, int(u["dry_time"]) ?? 0)
+            // The P3C's optional HT drying module reports under `device.ht` (Bambu Studio's DevDryer.cpp)
+            // and binds to its AMS 3P (ZMULTI_B).
+            if kind == .ams3p, let ht = device?["ht"] as? [String: Any] {
+                let htState = int(ht["state"])
+                let htActive = htState.map { (($0 >> 2) & 0xF) != 0 }
+                let htRemain = (htActive ?? true) ? max(0, int(ht["remain_time"]) ?? 0) : 0
+                let htRunning = htActive ?? (htRemain > 0)
+                if dryingMinutes == 0, htRemain > 0 { dryingMinutes = htRemain }
+                var htHumidity = int(ht["humidity_raw"])
+                if let h = htHumidity, h < 1 || h > 100 { htHumidity = nil }
+                var htLevel = int(ht["humidity_level"])
+                if let l = htLevel, l < 1 || l > 5 { htLevel = nil }
+                var htTemp = double(ht["temp_cur"])
+                if let t = htTemp, t <= 0 || t > 100 { htTemp = nil }
+                if htRunning {
+                    humidity = htHumidity ?? humidity
+                    level = htLevel ?? level
+                    temp = htTemp ?? temp
+                } else if humidity == nil && level == nil && temp == nil {
+                    humidity = htHumidity
+                    level = htLevel
+                    temp = htTemp
+                } else if let hh = htHumidity, hh > (humidity ?? -1) {
+                    humidity = hh
+                    level = htLevel ?? level
+                    temp = htTemp ?? temp
+                } else {
+                    if level == nil { level = htLevel }
+                    if temp == nil { temp = htTemp }
+                }
+            }
             // The AMS Lite has no humidity or temperature sensor; it reports "5" (the driest level) and "0.0".
             if kind == .lite { humidity = nil; level = nil; temp = nil }
             return AMSUnit(id: id, kind: kind, humidity: humidity, humidityLevel: level.map { 6 - $0 }, temperature: temp,
-                           dryingMinutesLeft: int(u["dry_time"]) ?? 0, spools: spools)
+                           dryingMinutesLeft: dryingMinutes, spools: spools)
         }.sorted { $0.id < $1.id }
 
         // The external spool of the printing nozzle: Bambu Studio numbers the virtual slots 255 down, one per extruder
-        // (255 right, 254 left on an H2D) or, on the H3C, one per hotend rack position (255 - addr_id, 247-255).
+        // (255 right, 254 left on an H2D) or, on the H3C and P3C, one per hotend rack position (255 - addr_id, 247-255).
         let slots = p["vir_slot"] as? [[String: Any]]
         let nozzles = ((device?["nozzle"] as? [String: Any])?["info"] as? [[String: Any]]) ?? []
         let mountedAddr = int(nozzles.first { int($0["id"]) == extruders.current }?["addr_id"])
@@ -317,8 +349,8 @@ enum ReportParser {
         case liteMixed
         /// The H3C's AMS 3H (type 6, ZMULTI_A).
         case ams3h
-        /// The H3C's AMS-B (type 7, ZMULTI_B), for hotend rack B. Not seen in a report yet.
-        case amsB
+        /// The P3C's AMS 3P (type 7, ZMULTI_B), for hotend rack B.
+        case ams3p
 
         var kind: AMSKind {
             switch self {
@@ -327,7 +359,7 @@ enum ReportParser {
             case .pro2: return .pro2
             case .ht: return .ht
             case .ams3h: return .ams3h
-            case .amsB: return .amsB
+            case .ams3p: return .ams3p
             }
         }
 
@@ -338,17 +370,17 @@ enum ReportParser {
             case .ht: return unit >= 128 ? 16 + (unit - 128) + slot : nil
             case .liteMixed: return 24 + slot
             case .ams3h: return 28 + slot
-            case .amsB: return 37 + slot
+            case .ams3p: return 37 + slot
             }
         }
 
         /// The app's spool id: unit * 4 + slot for the four-slot units, the unit id for an AMS HT (one slot), and
-        /// past both ranges for the H3C's rack AMS.
+        /// past both ranges for a rack AMS (AMS 3H / AMS 3P).
         func spoolID(unit: Int, slot: Int) -> Int {
             switch self {
             case .ht where unit >= 128: return unit
             case .ams3h: return Spool.ams3hBase + slot
-            case .amsB: return Spool.amsBBase + slot
+            case .ams3p: return Spool.ams3pBase + slot
             default: return unit * 4 + slot
             }
         }
@@ -356,8 +388,8 @@ enum ReportParser {
 
     private static func amsType(id: Int, info: String?, modules: [String: (product: String, version: String)]) -> AMSType {
         let type = info.flatMap { UInt64($0, radix: 16) }.map { $0 & 0xF }
-        if type == 6 || modules["n10a/\(id)"] != nil { return .ams3h }
-        if type == 7 { return .amsB }
+        if type == 6 || modules["n10a/\(id)"] != nil || (type == nil && id >= 32 && id < 128 && modules["n10a"] != nil) { return .ams3h }
+        if type == 7 || modules["n11a/\(id)"] != nil || (type == nil && id >= 32 && id < 128 && modules["n11a"] != nil) { return .ams3p }
         if type == 5 { return .liteMixed }
         if id >= 128 || modules["n3s/\(id)"] != nil { return .ht }
         if modules["n3f/\(id)"] != nil { return .pro2 }

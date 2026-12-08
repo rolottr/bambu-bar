@@ -237,20 +237,24 @@ Rectangle {
                 Label { text: face.telemetry.ams?.humidity || ""; color: face.secondary; horizontalAlignment: Text.AlignRight; font.pixelSize: 12 }
             }
             RowLayout {
-                Layout.fillWidth: true; spacing: 4
+                id: plasmaSpools
+                readonly property var items: (face.telemetry.spools || []).slice(0, 9)
+                readonly property int spoolSize: items.length > 6 ? 26 : items.length > 4 ? 32 : 40
+                Layout.fillWidth: true; spacing: items.length > 6 ? 2 : 4
                 Repeater {
-                    model: (face.telemetry.spools || []).slice(0,4)
+                    model: plasmaSpools.items
                     ColumnLayout {
                         id: slot
                         required property var modelData
-                        Layout.fillWidth: true; Layout.preferredWidth: 1; spacing: 2
+                        Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.minimumWidth: 0; spacing: 2
                         PlasmaSpool {
                             Layout.alignment: Qt.AlignHCenter
+                            implicitWidth: plasmaSpools.spoolSize; implicitHeight: plasmaSpools.spoolSize
                             spool: slot.modelData; active: face.runningJob && !!slot.modelData.active
                             ink: face.ink; accent: face.accent; surface: face.colors.surface
                         }
-                        Label { horizontalAlignment: Text.AlignHCenter; text: [slot.modelData.label, slot.modelData.name].filter(Boolean).join(" · "); font.pixelSize: 11; font.weight: Font.DemiBold }
-                        Label { horizontalAlignment: Text.AlignHCenter; text: slot.modelData.empty ? "" : slot.modelData.amount || ""; font.pixelSize: 11; color: face.secondary }
+                        Label { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: plasmaSpools.items.length > 4 ? (slot.modelData.empty ? (slot.modelData.label || "") : (slot.modelData.name || slot.modelData.label || "")) : [slot.modelData.label, slot.modelData.name].filter(Boolean).join(" · "); font.pixelSize: 11; font.weight: Font.DemiBold }
+                        Label { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: slot.modelData.empty ? "" : slot.modelData.amount || ""; font.pixelSize: 11; color: face.secondary }
                     }
                 }
             }

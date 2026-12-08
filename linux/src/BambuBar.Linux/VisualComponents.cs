@@ -45,7 +45,11 @@ internal sealed partial class Shell
     }
 
     private static string Climate(AmsUnit? unit) => string.Join(" · ", new[]
-    { unit?.Humidity is { } h ? $"{h}% humidity" : null, unit?.Temperature is { } t ? $"{t:0}°" : null }.OfType<string>());
+    {
+        unit?.DryingMinutesLeft is > 0 and var dry ? Loc.F("Drying · %@ left", Format.Duration(dry)) : null,
+        unit?.Humidity is { } h ? Loc.F("%lld%% humidity", h) : unit?.HumidityLevel is { } level ? Loc.F("Humidity %lld of 5", level) : null,
+        unit?.Temperature is { } t ? $"{t:0}°" : null,
+    }.OfType<string>());
 
     private static Gtk.FlowBox CardGrid()
     {
@@ -73,15 +77,24 @@ internal sealed partial class Shell
         string? previous = null;
         (updates ?? _updates).Add(() =>
         {
-            var s = current(); var color = s?.Color ?? "888888";
+            var s = current(); var loaded = s?.IsLoaded == true;
+            var color = s?.Color ?? "888888";
             color = color.Length >= 6 && color[..6].All(Uri.IsHexDigit) ? color[..6] : "888888";
-            var key = color + s?.IsLoaded + s?.Remain + s?.Weight + active?.Invoke(); if (previous == key) return; previous = key;
-            var rim = active?.Invoke() == true ? "#21cc6b" : "#91918d";
-            var remaining = s?.Remain is { } percent ? $"stroke-dasharray='{Math.Clamp(percent, 0, 100) * 1.822} 183' transform='rotate(-90 32 32)'" : "";
-            var hub = size >= 50 && s?.Weight is { } weight ? $"<text x='32' y='36' text-anchor='middle' font-family='sans-serif' font-size='10' font-weight='bold' fill='white'>{System.Security.SecurityElement.Escape(Format.Grams(weight))}</text>" : "<circle cx='32' cy='32' r='6' fill='#000000' fill-opacity='.48'/>";
-            var svg = $"<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'><circle cx='32' cy='32' r='29' fill='none' stroke='#494b49' stroke-width='4'/><circle cx='32' cy='32' r='29' fill='none' stroke='{rim}' stroke-width='4' {remaining}/><circle cx='32' cy='32' r='22' fill='#{color}' stroke='#ffffff' stroke-opacity='.2' stroke-width='2'/>{hub}</svg>";
+            var key = color + loaded + s?.Remain + s?.Weight + active?.Invoke(); if (previous == key) return; previous = key;
+            string svg;
+            if (!loaded)
+            {
+                svg = "<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'><circle cx='32' cy='32' r='29' fill='none' stroke='#494b49' stroke-width='4'/><circle cx='32' cy='32' r='21' fill='none' stroke='#888888' stroke-opacity='.55' stroke-width='2.5' stroke-dasharray='5 5'/></svg>";
+            }
+            else
+            {
+                var rim = active?.Invoke() == true ? "#21cc6b" : "#91918d";
+                var remaining = s?.Remain is { } percent ? $"stroke-dasharray='{Math.Clamp(percent, 0, 100) * 1.822} 183' transform='rotate(-90 32 32)'" : "";
+                var hub = size >= 50 && s?.Weight is { } weight ? $"<text x='32' y='36' text-anchor='middle' font-family='sans-serif' font-size='10' font-weight='bold' fill='white'>{System.Security.SecurityElement.Escape(Format.Grams(weight))}</text>" : "<circle cx='32' cy='32' r='6' fill='#000000' fill-opacity='.48'/>";
+                svg = $"<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'><circle cx='32' cy='32' r='29' fill='none' stroke='#494b49' stroke-width='4'/><circle cx='32' cy='32' r='29' fill='none' stroke='{rim}' stroke-width='4' {remaining}/><circle cx='32' cy='32' r='22' fill='#{color}' stroke='#ffffff' stroke-opacity='.2' stroke-width='2'/>{hub}</svg>";
+            }
             using var bytes = GLib.Bytes.New(Encoding.UTF8.GetBytes(svg)); image.SetFromGicon(Gio.BytesIcon.New(bytes));
-            image.SetTooltipText(s is null ? "Empty" : $"{s.SlotName} · {s.DisplayName} · {s.RemainDetail}");
+            image.SetTooltipText(!loaded ? (s is null ? Loc.T("Empty slot") : $"{s.SlotName} · {Loc.T("Empty slot")}") : $"{s!.SlotName} · {s.DisplayName} · {s.RemainDetail}");
         }); return image;
     }
     private Gtk.Box SpoolCard(PrinterSession session, int id)
@@ -93,8 +106,8 @@ internal sealed partial class Shell
         var slot = Live(() => Current()?.SlotName ?? "—", null, "badge"); slot.SetHexpand(true); slot.SetHalign(Gtk.Align.End); slot.SetValign(Gtk.Align.Start); var identity = Column(4); identity.SetHexpand(true); identity.SetHalign(Gtk.Align.End); identity.Append(slot);
         var inUse = Label(Loc.T("In use"), "caption", "success"); identity.Append(inUse); top.Append(identity); card.Append(top);
         _updates.Add(() => { var active = Active(); inUse.SetVisible(active); if (active) card.AddCssClass("active-spool"); else card.RemoveCssClass("active-spool"); });
-        var name = Live(() => Current()?.DisplayName ?? "—", null, "heading"); name.SetEllipsize(Pango.EllipsizeMode.End); card.Append(name);
-        var maker = Live(() => $"{Current()?.Brand ?? "Generic"} · {Current()?.ColorName ?? "#" + Current()?.Color[..Math.Min(6, Current()?.Color.Length ?? 0)]}", null, "muted", "caption");
+        var name = Live(() => Current() is { IsLoaded: true } s ? s.DisplayName : Loc.T("Empty slot"), null, "heading"); name.SetEllipsize(Pango.EllipsizeMode.End); card.Append(name);
+        var maker = Live(() => Current() is { IsLoaded: true } s ? $"{s.Brand ?? "Generic"} · {s.ColorName ?? "#" + s.Color[..Math.Min(6, s.Color.Length)]}" : "", null, "muted", "caption");
         maker.SetEllipsize(Pango.EllipsizeMode.End); card.Append(maker);
         var remaining = Column(5); var amount = Row(4); var caption = Label(Loc.T("Remaining"), "caption", "muted"); caption.SetHexpand(true); amount.Append(caption);
         amount.Append(Live(() => Current()?.GramsLeft is { } grams ? Format.Grams(grams) : "", null, "caption", "heading")); remaining.Append(amount);
@@ -108,10 +121,13 @@ internal sealed partial class Shell
         var strip = Column(10);
         foreach (var unit in session.Status?.Ams ?? [])
         {
-            var card = Module(); card.AddCssClass("ams-card"); var header = Row();
+            var card = Module(); card.AddCssClass("ams-card"); var header = Row(8);
             var title = Label(unit.Title.ToUpperInvariant(), "section-title"); title.SetHexpand(true); header.Append(title);
-            header.Append(Live(() => Climate(session.Status?.Ams.FirstOrDefault(a => a.Id == unit.Id)), updates, "muted", "caption")); card.Append(header);
-            var row = Row(12);
+            var climate = Live(() => Climate(session.Status?.Ams.FirstOrDefault(a => a.Id == unit.Id)), updates, "muted", "caption");
+            climate.SetEllipsize(Pango.EllipsizeMode.End); header.Append(climate); card.Append(header);
+            var compact = unit.Spools.Count > 4;
+            var ringSize = unit.Spools.Count > 6 ? 26 : compact ? 30 : 36;
+            var row = Row(compact ? 4 : 12);
             foreach (var spool in unit.Spools) Add(spool.Id);
             if (unit == session.Status?.Ams.LastOrDefault() && session.Status.ExternalSpool is { IsLoaded: true } external)
             { row.Append(Gtk.Separator.New(Gtk.Orientation.Vertical)); Add(external.Id); }
@@ -119,9 +135,9 @@ internal sealed partial class Shell
             void Add(int id)
             {
                 Spool? Current() => session.Status?.AllSpools.FirstOrDefault(s => s.Id == id);
-                var column = Column(4); column.SetHexpand(true); var ring = SpoolRing(Current, 36, updates, () => session.Status?.State.IsActive() == true && session.Status.ActiveSpool?.Id == id); ring.SetHalign(Gtk.Align.Center); column.Append(ring);
-                var material = Live(() => Current()?.Material ?? "—", updates, "caption", "heading"); material.SetXalign(.5f); column.Append(material);
-                var amount = Live(() => Current()?.AmountText ?? "—", updates, "caption", "muted"); amount.SetXalign(.5f); column.Append(amount); row.Append(column);
+                var column = Column(4); column.SetHexpand(true); var ring = SpoolRing(Current, ringSize, updates, () => session.Status?.State.IsActive() == true && session.Status.ActiveSpool?.Id == id); ring.SetHalign(Gtk.Align.Center); column.Append(ring);
+                var material = Live(() => Current() is { } s ? (s.IsLoaded ? s.Material : s.Label) : "—", updates, "caption", "heading"); material.SetXalign(.5f); material.SetEllipsize(Pango.EllipsizeMode.End); column.Append(material);
+                var amount = Live(() => Current() is { IsLoaded: true } s ? s.AmountText : "—", updates, "caption", "muted"); amount.SetXalign(.5f); amount.SetEllipsize(Pango.EllipsizeMode.End); column.Append(amount); row.Append(column);
             }
         }
         if (session.Status?.Ams.Count == 0 && session.Status.ExternalSpool is { IsLoaded: true })
@@ -167,12 +183,18 @@ internal sealed partial class Shell
         if (fans)
         {
             var heading = Row(5); heading.Append(DetailIcon("sensors-fan-symbolic", 12, "#88aaff")); heading.Append(Label(Loc.T("Fans"), "muted", "caption")); var box = Module(heading); box.AddCssClass("fan-card"); box.SetSpacing(5); box.SetHexpand(true);
-            foreach (var field in new (string, Func<int?>)[] { ("Part", () => session.Status?.PartFan), ("Aux", () => session.Status?.AuxFan), (session.Status?.ExhaustFan is null ? "Hotend" : "Chamber", () => session.Status?.ExhaustFan ?? session.Status?.HeatbreakFan) })
+            var fields = new List<(string Name, Func<int?> Value)> { ("Part", () => session.Status?.PartFan) };
+            if (session.Status?.AuxFan is not null) fields.Add((session.Status.LeftAuxFan is null ? "Aux" : "Aux R", () => session.Status?.AuxFan));
+            if (session.Status?.LeftAuxFan is not null) fields.Add(("Aux L", () => session.Status?.LeftAuxFan));
+            if (session.Status?.ExhaustFan is not null) fields.Add((session.Status.CirculationFan is null ? "Chamber" : "Exhaust", () => session.Status?.ExhaustFan));
+            if (session.Status?.CirculationFan is not null) fields.Add(("Chamber", () => session.Status?.CirculationFan));
+            if (session.Status?.HeatbreakFan is not null && (session.Status.AuxFan is null || session.Status.ExhaustFan is null)) fields.Add(("Hotend", () => session.Status?.HeatbreakFan));
+            foreach (var field in fields)
             {
-                if (field.Item2() is null) continue;
-                var line = Row(6); var label = Label(Loc.T(field.Item1), "muted", "caption"); label.SetSizeRequest(35, -1); line.Append(label);
+                if (field.Value() is null) continue;
+                var line = Row(6); var label = Label(Loc.T(field.Name), "muted", "caption"); label.SetSizeRequest(46, -1); line.Append(label);
                 var progress = Gtk.ProgressBar.New(); progress.SetHexpand(true); progress.SetValign(Gtk.Align.Center); line.Append(progress);
-                line.Append(Live(() => Percent(field.Item2()), updates, "caption")); (updates ?? _updates).Add(() => progress.SetFraction(Math.Clamp((field.Item2() ?? 0) / 100.0, 0, 1))); box.Append(line);
+                line.Append(Live(() => Percent(field.Value()), updates, "caption")); (updates ?? _updates).Add(() => progress.SetFraction(Math.Clamp((field.Value() ?? 0) / 100.0, 0, 1))); box.Append(line);
             }
             row.Append(box);
         }

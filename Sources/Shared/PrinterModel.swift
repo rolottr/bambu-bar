@@ -28,7 +28,7 @@ struct PrinterModel: Equatable, Sendable {
     var hasAMSHumidity: Bool
     /// Only the AMS Lite fits (A1, A1 mini).
     var usesAMSLite: Bool
-    /// Two tool heads (H2D, H2C, X2D). The H3C has one, fed from a rack of nozzles.
+    /// Two tool heads (H2D, H2C, X2D). The H3C and P3C have one, fed from a rack of nozzles.
     var nozzleCount: Int
     var nozzleMax: Int
     var bedMax: Int
@@ -50,15 +50,27 @@ struct PrinterModel: Equatable, Sendable {
         return isEnclosed ? String(localized: "Enclosed") : String(localized: "Open frame")
     }
 
+    var filamentSystemsText: String {
+        if usesAMSLite { return "AMS Lite" }
+        switch code {
+        case "N10": return "AMS 3H, AMS, AMS 2 Pro, AMS HT"
+        case "N11": return "AMS 3P, AMS, AMS 2 Pro, AMS HT"
+        default: return "AMS, AMS 2 Pro, AMS HT"
+        }
+    }
+
     // MARK: - Catalog
 
-    /// Models with a USB-A port for a flash drive instead of a microSD slot (Bambu Lab's specs: P2S, X2D, H2 family, H3C).
-    private static let usbStorage: Set<String> = ["N7", "N6", "O1D", "O1E", "O1C", "O1S", "N10"]
+    /// Models with a USB-A port for a flash drive instead of a microSD slot (Bambu Lab's specs: P2S, P3C, X2D, H2 family, H3C).
+    private static let usbStorage: Set<String> = ["N7", "N11", "N6", "O1D", "O1E", "O1C", "O1S", "N10"]
 
     static let all: [PrinterModel] = [
         .init(code: "N7", name: "P2S", shape: .enclosed, serialPrefix: "22E", isEnclosed: true, hasChamberSensor: true,
               chamberHeaterMax: nil, hasAuxFan: true, hasChamberFan: true, hasAMSHumidity: true, usesAMSLite: false,
               nozzleCount: 1, nozzleMax: 300, bedMax: 110, buildVolume: (256, 256, 256), hasLidar: false, hasLaserModule: false),
+        .init(code: "N11", name: "P3C", shape: .p3c, serialPrefix: "331", isEnclosed: true, hasChamberSensor: true,
+              chamberHeaterMax: nil, hasAuxFan: true, hasChamberFan: true, hasAMSHumidity: true, usesAMSLite: false,
+              nozzleCount: 1, nozzleMax: 300, bedMax: 110, buildVolume: (256, 256, 260), hasLidar: false, hasLaserModule: false),
         .init(code: "C12", name: "P1S", shape: .enclosed, serialPrefix: "01P", isEnclosed: true, hasChamberSensor: false,
               chamberHeaterMax: nil, hasAuxFan: true, hasChamberFan: true, hasAMSHumidity: true, usesAMSLite: false,
               nozzleCount: 1, nozzleMax: 300, bedMax: 100, buildVolume: (256, 256, 250), hasLidar: false, hasLaserModule: false),
@@ -107,7 +119,7 @@ struct PrinterModel: Equatable, Sendable {
     /// `subseries` in Bambu Studio's resources/printers).
     private static let aliases: [String: String] = [
         "BL-P003": "C13", "A12": "N1", "A04": "N1", "A11": "N2S", "O2D": "O1E", "O1C2": "O1C",
-        "N6-V2": "N6", "N7-V2": "N7", "N10-V2": "N10", "O1C2-V2": "O1C", "O1D-V2": "O1D", "O1E-V2": "O1E", "O1S-V2": "O1S",
+        "N6-V2": "N6", "N7-V2": "N7", "N10-V2": "N10", "N11-V2": "N11", "O1C2-V2": "O1C", "O1D-V2": "O1D", "O1E-V2": "O1E", "O1S-V2": "O1S",
     ]
 
     /// By serial prefix when it's one Bambu Lab uses, then by model id. The serial wins because setups before 1.2

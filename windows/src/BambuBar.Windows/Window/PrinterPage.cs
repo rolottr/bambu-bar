@@ -210,7 +210,7 @@ internal sealed class PrinterPage(WindowContext ctx) : Page(ctx)
         if (model.HasAuxFan) fans.Add(Loc.T("aux", "Auxiliary fan, in a list after “Part cooling”"));
         if (model.HasChamberFan) fans.Add(Loc.T("chamber", "Chamber fan, in a list after “Part cooling”"));
         right.Children.Add(W.DetailRow(Loc.T("Fans"), string.Join(", ", fans), W.Vector(Icons.Vector.Fan, Ctx)));
-        right.Children.Add(W.DetailRow(Loc.T("Filament"), model.UsesAmsLite ? "AMS Lite" : "AMS, AMS 2 Pro, AMS HT", W.Glyph("")));
+        right.Children.Add(W.DetailRow(Loc.T("Filament"), model.FilamentSystemsText, W.Glyph("")));
         return Pair(left, right);
     }
 

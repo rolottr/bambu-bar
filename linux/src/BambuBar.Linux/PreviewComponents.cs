@@ -53,8 +53,15 @@ internal sealed partial class Shell
     {
         var image = Gtk.Image.New(); image.SetPixelSize(size); image.SetSizeRequest(size, size + 12);
         var model = _store.Current?.Config.Model;
-        var scene = new PrinterArt.Scene { Shape = model?.Shape ?? PrinterShape.Enclosed, State = state, Progress = progress,
-            ContactShadow = contactShadow, Filament = "FF9959FF", Spools = ["FF9959FF", "F5E83DFF", "EF333FFF", "181818FF"], LightOn = true };
+        var shape = model?.Shape ?? PrinterShape.Enclosed;
+        string?[] spools = shape switch
+        {
+            PrinterShape.P3C => ["FF9959FF", "F5E83DFF", "EF333FFF", "181818FF", "0056B8FF", "21CC6BFF", "8E9299FF"],
+            PrinterShape.H3C => ["FF9959FF", "F5E83DFF", "EF333FFF", "181818FF", "0056B8FF", "21CC6BFF", "8E9299FF", "D6B274FF", "F2F2F2FF"],
+            _ => ["FF9959FF", "F5E83DFF", "EF333FFF", "181818FF"],
+        };
+        var scene = new PrinterArt.Scene { Shape = shape, State = state, Progress = progress,
+            ContactShadow = contactShadow, Filament = "FF9959FF", Spools = spools, LightOn = true };
         var alive = true; _cleanup.Add(() => alive = false);
         _ = Render();
         async Task Render()

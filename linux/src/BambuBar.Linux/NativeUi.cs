@@ -183,7 +183,7 @@ internal sealed partial class Shell
                 sections.Add(Section("Capabilities",
                     Detail("heat-waves", "Bed", Loc.F("Up to %lld °C", model.BedMax)),
                     Detail("fan", "Fans", string.Join(", ", fans.OfType<string>())),
-                    Detail("media-optical", "Filament", model.UsesAmsLite ? "AMS Lite" : "AMS, AMS 2 Pro, AMS HT")));
+                    Detail("media-optical", "Filament", model.FilamentSystemsText)));
             }
         }
         var settings = new List<UiField> {

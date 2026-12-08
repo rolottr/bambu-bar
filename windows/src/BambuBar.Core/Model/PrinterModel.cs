@@ -9,6 +9,8 @@ public enum PrinterShape
     Wide,
     /// <summary>H3C: a wide closed box with nine docked tools and the AMS 3H built into a hood on top.</summary>
     H3C,
+    /// <summary>P3C: an enclosed box with seven docked tools and the AMS 3P built into a hood on top.</summary>
+    P3C,
     /// <summary>P1P: the CoreXY frame without panels.</summary>
     OpenFrame,
     /// <summary>A1 and A2L: an open bed-slinger under an arch-shaped gantry.</summary>
@@ -27,6 +29,7 @@ public static class PrinterShapes
         if (m.Contains("mini") || m is "n1" or "a12" or "a04") return PrinterShape.Mini;
         if (m.StartsWith("a1") || m.StartsWith("a2") || m is "n2s" or "a11" or "n9") return PrinterShape.BedSlinger;
         if (m.StartsWith("h3") || m.StartsWith("n10")) return PrinterShape.H3C;
+        if (m.StartsWith("p3") || m.StartsWith("n11")) return PrinterShape.P3C;
         if (m.StartsWith("h2") || m.StartsWith("o1") || m.StartsWith("o2")) return PrinterShape.Wide;
         if (m is "p1p" or "c11") return PrinterShape.OpenFrame;
         return PrinterShape.Enclosed;
@@ -43,6 +46,7 @@ public static class PrinterShapes
         PrinterShape.Enclosed => "enclosed",
         PrinterShape.Wide => "wide",
         PrinterShape.H3C => "h3c",
+        PrinterShape.P3C => "p3c",
         PrinterShape.OpenFrame => "openFrame",
         PrinterShape.BedSlinger => "bedSlinger",
         _ => "mini",
@@ -89,7 +93,7 @@ public sealed record PrinterModel
     public required bool HasAmsHumidity { get; init; }
     /// <summary>Only the AMS Lite fits (A1, A1 mini).</summary>
     public required bool UsesAmsLite { get; init; }
-    /// <summary>Two tool heads (H2D, H2C, X2D). The H3C has one, fed from a rack of nozzles.</summary>
+    /// <summary>Two tool heads (H2D, H2C, X2D). The H3C and P3C have one, fed from a rack of nozzles.</summary>
     public required int NozzleCount { get; init; }
     public required int NozzleMax { get; init; }
     public required int BedMax { get; init; }
@@ -102,9 +106,9 @@ public sealed record PrinterModel
     /// <summary>Where it keeps print files and recordings. The report's <c>sdcard</c> flag means this media on every model.</summary>
     public StorageMedia Storage => UsbStorage.Contains(Code) ? StorageMedia.UsbDrive : StorageMedia.SdCard;
 
-    /// <summary>Models with a USB-A port for a flash drive instead of a microSD slot (Bambu Lab's specs: P2S, X2D,
+    /// <summary>Models with a USB-A port for a flash drive instead of a microSD slot (Bambu Lab's specs: P2S, P3C, X2D,
     /// H2 family, H3C).</summary>
-    private static readonly HashSet<string> UsbStorage = new(StringComparer.Ordinal) { "N7", "N6", "O1D", "O1E", "O1C", "O1S", "N10" };
+    private static readonly HashSet<string> UsbStorage = new(StringComparer.Ordinal) { "N7", "N11", "N6", "O1D", "O1E", "O1C", "O1S", "N10" };
 
     /// <summary>A switchable light (<c>chamber_light</c> in the report: the chamber bar, or the camera LED on the A series).</summary>
     public bool HasChamberLight => true;
@@ -115,6 +119,13 @@ public sealed record PrinterModel
         ChamberHeaterMax is { } max ? Loc.F("Heated, up to %lld °C", max)
         : HasChamberSensor ? Loc.T("Enclosed, with temperature sensor")
         : IsEnclosed ? Loc.T("Enclosed") : Loc.T("Open frame");
+
+    public string FilamentSystemsText => UsesAmsLite ? "AMS Lite" : Code switch
+    {
+        "N10" => "AMS 3H, AMS, AMS 2 Pro, AMS HT",
+        "N11" => "AMS 3P, AMS, AMS 2 Pro, AMS HT",
+        _ => "AMS, AMS 2 Pro, AMS HT",
+    };
 
     // Models are equal when their ids are, as on the Mac.
     public bool Equals(PrinterModel? other) => other is not null && Code == other.Code;
@@ -133,6 +144,7 @@ public sealed record PrinterModel
     public static IReadOnlyList<PrinterModel> All { get; } =
     [
         M("N7", "P2S", PrinterShape.Enclosed, "22E", true, true, null, true, true, true, false, 1, 300, 110, (256, 256, 256), false, false),
+        M("N11", "P3C", PrinterShape.P3C, "331", true, true, null, true, true, true, false, 1, 300, 110, (256, 256, 260), false, false),
         M("C12", "P1S", PrinterShape.Enclosed, "01P", true, false, null, true, true, true, false, 1, 300, 100, (256, 256, 250), false, false),
         M("C11", "P1P", PrinterShape.OpenFrame, "01S", false, false, null, true, true, true, false, 1, 300, 100, (256, 256, 250), false, false),
         M("BL-P001", "X1 Carbon", PrinterShape.Enclosed, "00M", true, true, null, true, true, true, false, 1, 300, 110, (256, 256, 250), true, false),
@@ -154,7 +166,7 @@ public sealed record PrinterModel
     private static readonly Dictionary<string, string> Aliases = new(StringComparer.Ordinal)
     {
         ["BL-P003"] = "C13", ["A12"] = "N1", ["A04"] = "N1", ["A11"] = "N2S", ["O2D"] = "O1E", ["O1C2"] = "O1C",
-        ["N6-V2"] = "N6", ["N7-V2"] = "N7", ["N10-V2"] = "N10", ["O1C2-V2"] = "O1C", ["O1D-V2"] = "O1D",
+        ["N6-V2"] = "N6", ["N7-V2"] = "N7", ["N10-V2"] = "N10", ["N11-V2"] = "N11", ["O1C2-V2"] = "O1C", ["O1D-V2"] = "O1D",
         ["O1E-V2"] = "O1E", ["O1S-V2"] = "O1S",
     };
 

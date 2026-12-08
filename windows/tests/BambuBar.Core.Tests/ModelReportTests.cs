@@ -68,7 +68,7 @@ public class ModelReportTests
     }
 
     /// <summary>Each model's <c>lights_report</c>, from the real reports: two chamber bars on the H2 series, one
-    /// chamber bar plus the toolhead light on X1, P2S, X2D and H3C, and a single <c>chamber_light</c> on P1 and
+    /// chamber bar plus the toolhead light on X1, P2S, P3C, X2D and H3C, and a single <c>chamber_light</c> on P1 and
     /// the A series. The chamber counts as lit when either bar is on.</summary>
     [Fact]
     public void ChamberLightsMatchThePrinter()
@@ -80,7 +80,7 @@ public class ModelReportTests
         {
             ["O1C"] = twoBars, ["O1D"] = twoBars, ["O1E"] = twoBars, ["O1S"] = twoBars,
             ["BL-P001"] = withToolhead, ["BL-P002"] = withToolhead, ["C13"] = withToolhead,
-            ["N6"] = withToolhead, ["N7"] = withToolhead, ["N10"] = withToolhead,
+            ["N6"] = withToolhead, ["N7"] = withToolhead, ["N10"] = withToolhead, ["N11"] = withToolhead,
             ["C11"] = chamberOnly, ["C12"] = chamberOnly, ["N1"] = chamberOnly, ["N2S"] = chamberOnly, ["N9"] = chamberOnly,
         };
         Assert.Equal(PrinterModel.All.Select(m => m.Code).ToHashSet(), expected.Keys.ToHashSet());
@@ -185,22 +185,157 @@ public class ModelReportTests
         Assert.NotNull(h3c.CirculationFan);
     }
 
-    /// <summary>The fleet's H3C with an AMS-B instead (reconstructed from Bambu Studio's source, no report yet): type 7,
-    /// its slots at <c>tray_exist_bits</c> 37 and up, numbered 1, 2…, and no humidity or temperature it didn't send.</summary>
+    /// <summary>The fleet's P3C with its 7-slot AMS 3P (reconstructed from Bambu Studio's N11 profile): type 7,
+    /// its slots at <c>tray_exist_bits</c> 37 and up, numbered 1–7, per-zone ambient climate, four fans (including
+    /// left aux, no separate chamber circulation fan), and no chamber heater target.</summary>
     [Fact]
-    public void H3CWithTheAmsB()
+    public void P3CWithTheAms3P()
     {
-        var h3c = Reports().First(r => r.Status.Ams.FirstOrDefault()?.Kind == AmsKind.AmsB).Status;
-        var unit = h3c.Ams[0];
-        Assert.Equal("AMS-B", unit.Title);
-        Assert.Equal([0, 2, 3, 5], unit.Spools.Where(sp => sp.IsLoaded).Select(sp => sp.Slot));
-        Assert.Equal(Enumerable.Range(1, 9).Select(i => i.ToString()), unit.Spools.Select(sp => sp.Label));
-        Assert.Null(unit.Humidity);
-        Assert.Null(unit.HumidityLevel);
-        Assert.Null(unit.Temperature);
-        var active = Assert.IsType<Spool>(h3c.ActiveSpool);
+        var p3c = Reports().First(r => r.Model.Code == "N11" && (r.Status.Ams.FirstOrDefault()?.DryingMinutesLeft ?? 0) == 0).Status;
+        var unit = p3c.Ams[0];
+        Assert.Equal(AmsKind.Ams3P, unit.Kind);
+        Assert.Equal("AMS 3P", unit.Title);
+        Assert.Equal([0, 2, 3, 5, 6], unit.Spools.Where(sp => sp.IsLoaded).Select(sp => sp.Slot));
+        Assert.Equal(Enumerable.Range(1, 7).Select(i => i.ToString()), unit.Spools.Select(sp => sp.Label));
+        Assert.Equal(Enumerable.Range(1, 7).Select(i => $"Slot {i}"), unit.Spools.Select(sp => sp.SlotName));
+        Assert.Equal("AMS 3P, AMS, AMS 2 Pro, AMS HT", PrinterModel.Find("N11")?.FilamentSystemsText);
+        Assert.Equal(38, unit.Humidity);
+        Assert.Equal(4, unit.HumidityLevel);
+        Assert.Equal(25.4, unit.Temperature);
+        Assert.Equal(0, unit.DryingMinutesLeft);
+        Assert.NotNull(p3c.LeftAuxFan);
+        Assert.Null(p3c.CirculationFan);
+        Assert.NotNull(p3c.Chamber);
+        Assert.Null(p3c.ChamberTarget);
+        var active = Assert.IsType<Spool>(p3c.ActiveSpool);
         Assert.Equal(2, active.Slot);
         Assert.Equal("PETG", active.Material);
+    }
+
+    /// <summary>The fleet's P3C with the optional HT drying module (<c>device.ht</c>, Bambu Studio's DevDryer.cpp):
+    /// reports drying time left and the dryer's active temperature and humidity on the AMS 3P unit.</summary>
+    [Fact]
+    public void P3CWithHtDryerModule()
+    {
+        var p3c = Reports().First(r => r.Model.Code == "N11" && (r.Status.Ams.FirstOrDefault()?.DryingMinutesLeft ?? 0) > 0).Status;
+        var unit = p3c.Ams[0];
+        Assert.Equal(AmsKind.Ams3P, unit.Kind);
+        Assert.Equal("AMS 3P", unit.Title);
+        Assert.Equal(185, unit.DryingMinutesLeft);
+        Assert.Equal(65.0, unit.Temperature);
+        Assert.Equal(18, unit.Humidity);
+        Assert.Equal(1, unit.HumidityLevel);
+        var active = Assert.IsType<Spool>(p3c.ActiveSpool);
+        Assert.Equal(1, active.Slot);
+        Assert.Equal("PLA", active.Material);
+
+        // An idle HT module (DryStatus::Off in state bits 2-5) does not report drying time left, and legacy "AmsB" decodes as Ams3P.
+        var doc = new ReportDocument();
+        doc.Apply(new()
+        {
+            ["info"] = new Dictionary<string, object?>
+            {
+                ["command"] = "get_version",
+                ["module"] = new List<object?> { new Dictionary<string, object?> { ["name"] = "n11a", ["product_name"] = "AMS 3P", ["sw_ver"] = "01.00.00.00" } },
+            },
+        });
+        doc.Apply(new()
+        {
+            ["print"] = new Dictionary<string, object?>
+            {
+                ["gcode_state"] = "IDLE",
+                ["ams"] = new Dictionary<string, object?>
+                {
+                    ["ams"] = new List<object?> { new Dictionary<string, object?> { ["id"] = "33", ["tray"] = new List<object?> { new Dictionary<string, object?> { ["id"] = "0", ["tray_type"] = "" } } } },
+                    ["tray_exist_bits"] = "0",
+                },
+                ["device"] = new Dictionary<string, object?>
+                {
+                    ["ht"] = new Dictionary<string, object?> { ["state"] = 1L, ["remain_time"] = 42L, ["temp_cur"] = "27.5", ["humidity_raw"] = "33", ["humidity_level"] = "3" },
+                },
+            },
+        });
+        var idle = ReportParser.Status(doc, HmsCatalog.Shared);
+        var idleUnit = Assert.Single(idle.Ams);
+        Assert.Equal(AmsKind.Ams3P, idleUnit.Kind);
+        Assert.Equal(0, idleUnit.DryingMinutesLeft);
+        Assert.Equal(27.5, idleUnit.Temperature);
+        Assert.Equal(33, idleUnit.Humidity);
+        Assert.Equal(3, idleUnit.HumidityLevel);
+
+        Assert.Equal(AmsKind.Ams3P, System.Text.Json.JsonSerializer.Deserialize<AmsKind>("\"AmsB\""));
+
+        // Active HT dryer with remain_time 0 still prefers HT readings over zone_info.
+        var activeZeroDoc = new ReportDocument();
+        activeZeroDoc.Apply(new()
+        {
+            ["info"] = new Dictionary<string, object?>
+            {
+                ["command"] = "get_version",
+                ["module"] = new List<object?> { new Dictionary<string, object?> { ["name"] = "n11a/33", ["product_name"] = "AMS 3P", ["sw_ver"] = "01.00.00.00" } },
+            },
+        });
+        activeZeroDoc.Apply(new()
+        {
+            ["print"] = new Dictionary<string, object?>
+            {
+                ["gcode_state"] = "RUNNING",
+                ["ams"] = new Dictionary<string, object?>
+                {
+                    ["ams"] = new List<object?>
+                    {
+                        new Dictionary<string, object?>
+                        {
+                            ["id"] = "33",
+                            ["zone_info"] = new List<object?> { new Dictionary<string, object?> { ["humidity_raw"] = "44", ["humidity"] = "2", ["temp"] = "25.0" } },
+                            ["tray"] = new List<object?> { new Dictionary<string, object?> { ["id"] = "0", ["tray_type"] = "" } },
+                        },
+                    },
+                    ["tray_exist_bits"] = "0",
+                },
+                ["device"] = new Dictionary<string, object?>
+                {
+                    ["ht"] = new Dictionary<string, object?> { ["state"] = 9L, ["remain_time"] = 0L, ["temp_cur"] = "58.0", ["humidity_raw"] = "19", ["humidity_level"] = "5" },
+                },
+            },
+        });
+        var activeZero = Assert.Single(ReportParser.Status(activeZeroDoc, HmsCatalog.Shared).Ams);
+        Assert.Equal(AmsKind.Ams3P, activeZero.Kind);
+        Assert.Equal(0, activeZero.DryingMinutesLeft);
+        Assert.Equal(58.0, activeZero.Temperature);
+        Assert.Equal(19, activeZero.Humidity);
+        Assert.Equal(1, activeZero.HumidityLevel);
+
+        // Idle HT dryer alongside zone_info picks the dampest reading.
+        var dampZoneDoc = new ReportDocument();
+        dampZoneDoc.Apply(new()
+        {
+            ["print"] = new Dictionary<string, object?>
+            {
+                ["gcode_state"] = "IDLE",
+                ["ams"] = new Dictionary<string, object?>
+                {
+                    ["ams"] = new List<object?>
+                    {
+                        new Dictionary<string, object?>
+                        {
+                            ["id"] = "33", ["type"] = 7L,
+                            ["zone_info"] = new List<object?> { new Dictionary<string, object?> { ["humidity_raw"] = "48", ["humidity"] = "1", ["temp"] = "24.5" } },
+                            ["tray"] = new List<object?> { new Dictionary<string, object?> { ["id"] = "0", ["tray_type"] = "" } },
+                        },
+                    },
+                    ["tray_exist_bits"] = "0",
+                },
+                ["device"] = new Dictionary<string, object?>
+                {
+                    ["ht"] = new Dictionary<string, object?> { ["state"] = 1L, ["remain_time"] = 0L, ["temp_cur"] = "26.0", ["humidity_raw"] = "30", ["humidity_level"] = "4" },
+                },
+            },
+        });
+        var dampZone = Assert.Single(ReportParser.Status(dampZoneDoc, HmsCatalog.Shared).Ams);
+        Assert.Equal(48, dampZone.Humidity);
+        Assert.Equal(5, dampZone.HumidityLevel);
+        Assert.Equal(24.5, dampZone.Temperature);
     }
 
     /// <summary>Numbers that aren't: "nan" and "inf" from a printer must not reach the widget state or break the

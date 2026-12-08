@@ -813,7 +813,7 @@ public sealed class PrinterStore : Observable, IDisposable
             HasDualLight = false,
             CameraEnabled = session.ShowsCamera,
             NozzleCount = model?.NozzleCount ?? (status?.SecondNozzle is not null ? 2 : 1),
-            HasAuxFan = model?.HasAuxFan ?? status?.AuxFan is not null,
+            HasAuxFan = model?.HasAuxFan ?? (status?.AuxFan is not null || status?.LeftAuxFan is not null),
             HasChamberFan = model?.HasChamberFan ?? (status?.ExhaustFan is not null || status?.CirculationFan is not null),
         };
     }).ToList();

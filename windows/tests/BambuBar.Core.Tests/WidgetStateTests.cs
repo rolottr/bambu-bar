@@ -1,6 +1,8 @@
 using System.Text.Json;
 using BambuBar.Core.App;
+using BambuBar.Core.Json;
 using BambuBar.Core.Model;
+using BambuBar.Core.Protocol;
 using BambuBar.Core.Widgets;
 
 namespace BambuBar.Core.Tests;
@@ -136,6 +138,28 @@ public sealed class WidgetStateTests : IDisposable
         Assert.False(File.Exists(Path.Combine(_folder, "22E00A000000000.json")));
         Assert.Equal("unconfigured", JsonDocument.Parse(File.ReadAllText(Path.Combine(_folder, "default.json"))).RootElement.GetProperty("link").GetString());
         Assert.Equal(1, reloads);
+    }
+
+    [Fact]
+    public void P3CWidgetStateIncludesAllSevenSpools()
+    {
+        var json = (Dictionary<string, object?>)PlainJson.Parse(File.ReadAllText(Repo.Shared("ModelReports", "N11.json")))!;
+        var doc = new ReportDocument();
+        doc.Apply(json);
+        var status = ReportParser.Status(doc, HmsCatalog.Shared);
+        status.FitTo(PrinterModel.Find("N11"));
+        status.UpdatedAt = Now;
+        var snap = new PrinterSnapshot
+        {
+            Serial = "331F00000000016", PrinterName = "P3C SwapTek", Model = "P3C",
+            Link = PrinterSnapshot.LinkState.Online, Status = status, SavedAt = Now,
+        };
+        var state = WidgetStateWriter.Build(snap, Now, _folder);
+        Assert.Equal("AMS 3P", state.Ams?.Title);
+        Assert.Equal(7, state.Spools.Count);
+        Assert.Equal(["1", "2", "3", "4", "5", "6", "7"], state.Spools.Select(s => s.Label));
+        Assert.NotNull(state.Art);
+        Assert.True(File.Exists(Path.Combine(_folder, state.Art!)));
     }
 }
 

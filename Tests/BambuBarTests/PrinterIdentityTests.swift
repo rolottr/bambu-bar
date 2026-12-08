@@ -105,6 +105,23 @@ final class PrinterIdentityTests: XCTestCase {
         XCTAssertTrue(PrinterShape.h3c.isWide)
     }
 
+    /// The P3C has its own render (the AMS 3P hood, seven spools) and uses USB storage.
+    func testP3CHasItsOwnShapeAndSpecs() throws {
+        XCTAssertEqual(PrinterShape(model: "P3C"), .p3c)
+        XCTAssertEqual(PrinterShape(model: "N11"), .p3c)
+        XCTAssertEqual(PrinterShape(model: "N11-V2"), .p3c)
+        XCTAssertEqual(PrinterShape.p3c.assetName, "p3c")
+        XCTAssertFalse(PrinterShape.p3c.isWide)
+        let model = try XCTUnwrap(PrinterModel.find(code: "N11-V2", serial: "33100A000000001"))
+        XCTAssertEqual(model.name, "P3C")
+        XCTAssertEqual(model.storage, .usbDrive)
+        XCTAssertEqual(model.buildVolume.x, 256)
+        XCTAssertEqual(model.buildVolume.y, 256)
+        XCTAssertEqual(model.buildVolume.z, 260)
+        XCTAssertNil(model.chamberHeaterMax)
+        XCTAssertEqual(CameraTransport.forModel(model.name), .rtsps)
+    }
+
     // MARK: - Names
 
     func testPlaceholderName() {

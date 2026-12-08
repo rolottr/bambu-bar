@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace BambuBar.Core.Model;
@@ -9,14 +10,29 @@ public enum JobState { Idle, Preparing, Printing, Paused, Finished, Failed }
 /// <summary>The four motion profiles (<c>spd_lvl</c>).</summary>
 public enum SpeedLevel { Silent = 1, Standard, Sport, Ludicrous }
 
-[JsonConverter(typeof(JsonStringEnumConverter<AmsKind>))]
+[JsonConverter(typeof(AmsKindJsonConverter))]
 public enum AmsKind
 {
     Ams, Lite, Pro2, Ht,
     /// <summary>The H3C's 9-slot AMS, wired to its hotend rack (Bambu Studio's ZMULTI_A).</summary>
     Ams3H,
-    /// <summary>The other one, for rack B (ZMULTI_B), without a feeder motor; known only from Bambu Studio's source.</summary>
-    AmsB,
+    /// <summary>The P3C's 7-slot AMS, wired to its SwapTek tool rack (Bambu Studio's ZMULTI_B).</summary>
+    Ams3P,
+}
+
+internal sealed class AmsKindJsonConverter : JsonConverter<AmsKind>
+{
+    public override AmsKind Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType != JsonTokenType.String) throw new JsonException($"Expected string for AmsKind, got {reader.TokenType}");
+        var raw = reader.GetString();
+        if (string.Equals(raw, "AmsB", StringComparison.OrdinalIgnoreCase)) return AmsKind.Ams3P;
+        if (Enum.TryParse<AmsKind>(raw, ignoreCase: true, out var kind)) return kind;
+        throw new JsonException($"Unknown AmsKind: {raw}");
+    }
+
+    public override void Write(Utf8JsonWriter writer, AmsKind value, JsonSerializerOptions options) =>
+        writer.WriteStringValue(value.ToString());
 }
 
 public enum IssueSeverity { Fatal = 1, Serious, Common, Info }
@@ -70,7 +86,7 @@ public static class StatusText
         AmsKind.Pro2 => "AMS 2 Pro",
         AmsKind.Ht => "AMS HT",
         AmsKind.Ams3H => "AMS 3H",
-        _ => "AMS-B",
+        _ => "AMS 3P",
     };
 
     public static string Title(this IssueSeverity s) => s switch
@@ -97,9 +113,9 @@ public sealed class Spool
 {
     public const int ExternalId = 254;
     /// <summary>The AMS 3H's slots are 1024 + slot, past the four-slot units (unit * 4 + slot) and the AMS HTs
-    /// (128-135); the AMS-B's follow.</summary>
+    /// (128-135); the P3C's AMS 3P follows.</summary>
     public const int Ams3HBase = 1024;
-    public const int AmsBBase = 1056;
+    public const int Ams3PBase = 1056;
 
     /// <summary>Global slot number: <c>unit * 4 + slot</c> for AMS units 0-3, <c>128 + n</c> for AMS HT, 254 for the
     /// external spool.</summary>
@@ -157,8 +173,8 @@ public sealed class Spool
         }
     }
 
-    /// <summary>"A1", "A2"… like the printer's screen; "Ext" for the external spool; 1, 2… for the H3C's rack AMS
-    /// (AMS 3H or AMS-B), as Bambu Studio numbers its slots.</summary>
+    /// <summary>"A1", "A2"… like the printer's screen; "Ext" for the external spool; 1, 2… for a rack AMS (the
+    /// H3C's AMS 3H or the P3C's AMS 3P), as Bambu Studio numbers its slots.</summary>
     [JsonIgnore]
     public string Label
     {
@@ -198,7 +214,7 @@ public sealed class AmsUnit
 
     /// <summary>"AMS A", "AMS 2 Pro B"…</summary>
     [JsonIgnore]
-    public string Title => Kind is AmsKind.Ams3H or AmsKind.AmsB ? Kind.Title()
+    public string Title => Kind is AmsKind.Ams3H or AmsKind.Ams3P ? Kind.Title()
         : Id >= 128 ? $"{Kind.Title()} {Id - 127}"
         : $"{Kind.Title()} {(char)('A' + Math.Clamp(Id, 0, 25))}";
 
@@ -244,7 +260,7 @@ public sealed class PrinterStatus
     public int? AuxFan { get; set; }
     public int? ExhaustFan { get; set; }
     public int? HeatbreakFan { get; set; }
-    /// <summary>The H3C's second aux fan (<c>airduct</c> part 10, "Left(Aux)" in Bambu Studio); <see cref="AuxFan"/> is then the right one.</summary>
+    /// <summary>The H3C's and P3C's second aux fan (<c>airduct</c> part 10, "Left(Aux)" in Bambu Studio); <see cref="AuxFan"/> is then the right one.</summary>
     public int? LeftAuxFan { get; set; }
     /// <summary>The H3C's chamber fan (<c>airduct</c> part 15, "Chamber" in Bambu Studio), besides the exhaust.</summary>
     public int? CirculationFan { get; set; }

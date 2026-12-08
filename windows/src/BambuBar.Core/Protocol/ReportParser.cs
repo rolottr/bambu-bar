@@ -71,7 +71,7 @@ public static class ReportParser
         if (s.Chamber is { } c && (c <= 0 || c > 120)) { s.Chamber = null; s.ChamberTarget = null; }
 
         // Fans: the `airduct` parts already report percent; the legacy fields are 0-15. Bambu Studio names a part by
-        // bits 4-11 of its id: 1 part cooling, 2 aux, 3 exhaust; the H3C adds 10 (left aux) and 15 (chamber).
+        // bits 4-11 of its id: 1 part cooling, 2 aux, 3 exhaust; the P3C and H3C add 10 (left aux), and the H3C adds 15 (chamber).
         if (Cast.DictArray(Cast.Dict(device.Get("airduct")).Get("parts")) is { Count: > 0 } parts)
         {
             foreach (var part in parts)
@@ -125,8 +125,8 @@ public static class ReportParser
         {
             s.LiveViewEnabled = url != "disable" && url.Length > 0;
         }
-        // The nozzle on the printing extruder: its `id` is the extruder's. The H3C also lists the hotends in its rack
-        // (ids 16 and up), in rack order, so the first entry isn't necessarily the mounted one.
+        // The nozzle on the printing extruder: its `id` is the extruder's. The H3C and P3C also list the hotends in
+        // their rack (ids 16 and up), in rack order, so the first entry isn't necessarily the mounted one.
         if (Cast.DictArray(Cast.Dict(device.Get("nozzle")).Get("info")) is { } nozzles
             && (nozzles.FirstOrDefault(n => Int(n.Get("id")) == extruders.Current) ?? nozzles.FirstOrDefault()) is { } nozzle)
         {
@@ -180,7 +180,7 @@ public static class ReportParser
                 }
                 spools.Add(Describe(spool));
             }
-            // The AMS 3H measures each of its drying zones instead of the whole unit; show the dampest one.
+            // The AMS 3H (and AMS 3P) may measure per zone instead of the whole unit; show the dampest one.
             var zones = Cast.DictArray(u.Get("zone_info")) ?? [];
             var sensor = u.ContainsKey("humidity_raw") || u.ContainsKey("humidity") || zones.Count == 0
                 ? u
@@ -191,19 +191,59 @@ public static class ReportParser
             if (level is < 1 or > 5) level = null;
             var temp = Double(sensor.Get("temp"));
             if (temp is <= 0 or > 100) temp = null;
+            var dryingMinutes = Math.Max(0, Int(u.Get("dry_time")) ?? 0);
+            // The P3C's optional HT drying module reports under `device.ht` (Bambu Studio's DevDryer.cpp)
+            // and binds to its AMS 3P (ZMULTI_B).
+            if (kind == AmsKind.Ams3P && Cast.Dict(device.Get("ht")) is { } ht)
+            {
+                var htState = Int(ht.Get("state"));
+                bool? htActive = htState is { } st ? ((st >> 2) & 0xF) != 0 : null;
+                var htRemain = (htActive ?? true) ? Math.Max(0, Int(ht.Get("remain_time")) ?? 0) : 0;
+                var htRunning = htActive ?? htRemain > 0;
+                if (dryingMinutes == 0 && htRemain > 0) dryingMinutes = htRemain;
+                var htHumidity = Int(ht.Get("humidity_raw"));
+                if (htHumidity is < 1 or > 100) htHumidity = null;
+                var htLevel = Int(ht.Get("humidity_level"));
+                if (htLevel is < 1 or > 5) htLevel = null;
+                var htTemp = Double(ht.Get("temp_cur"));
+                if (htTemp is <= 0 or > 100) htTemp = null;
+                if (htRunning)
+                {
+                    humidity = htHumidity ?? humidity;
+                    level = htLevel ?? level;
+                    temp = htTemp ?? temp;
+                }
+                else if (humidity is null && level is null && temp is null)
+                {
+                    humidity = htHumidity;
+                    level = htLevel;
+                    temp = htTemp;
+                }
+                else if (htHumidity is { } hh && hh > (humidity ?? -1))
+                {
+                    humidity = hh;
+                    level = htLevel ?? level;
+                    temp = htTemp ?? temp;
+                }
+                else
+                {
+                    level ??= htLevel;
+                    temp ??= htTemp;
+                }
+            }
             // The AMS Lite has no humidity or temperature sensor; it reports "5" (the driest level) and "0.0".
             if (kind == AmsKind.Lite) { humidity = null; level = null; temp = null; }
             parsed.Add(new AmsUnit
             {
                 Id = id, Kind = kind, Humidity = I(humidity), HumidityLevel = level is { } l ? (int)(6 - l) : null,
-                Temperature = temp, DryingMinutesLeft = I(Int(u.Get("dry_time")) ?? 0),
+                Temperature = temp, DryingMinutesLeft = I(dryingMinutes),
                 Spools = spools.OrderBy(sp => sp.Slot).ToList(),
             });
         }
         s.Ams = parsed.OrderBy(u => u.Id).ToList();
 
         // The external spool of the printing nozzle: Bambu Studio numbers the virtual slots 255 down, one per extruder
-        // (255 right, 254 left on an H2D) or, on the H3C, one per hotend rack position (255 - addr_id, 247-255).
+        // (255 right, 254 left on an H2D) or, on the H3C and P3C, one per hotend rack position (255 - addr_id, 247-255).
         var slots = Cast.DictArray(p.Get("vir_slot"));
         var nozzles = Cast.DictArray(Cast.Dict(device.Get("nozzle")).Get("info")) ?? [];
         var mountedAddr = Int(nozzles.FirstOrDefault(n => Int(n.Get("id")) == extruders.Current).Get("addr_id"));
@@ -298,8 +338,8 @@ public static class ReportParser
         LiteMixed,
         /// <summary>The H3C's AMS 3H (type 6, ZMULTI_A).</summary>
         Ams3H,
-        /// <summary>The H3C's AMS-B (type 7, ZMULTI_B), for hotend rack B. Not seen in a report yet.</summary>
-        AmsB,
+        /// <summary>The P3C's AMS 3P (type 7, ZMULTI_B), for hotend rack B.</summary>
+        Ams3P,
     }
 
     private static AmsKind KindOf(AmsType t) => t switch
@@ -309,7 +349,7 @@ public static class ReportParser
         AmsType.Pro2 => AmsKind.Pro2,
         AmsType.Ht => AmsKind.Ht,
         AmsType.Ams3H => AmsKind.Ams3H,
-        _ => AmsKind.AmsB,
+        _ => AmsKind.Ams3P,
     };
 
     /// <summary>The slot's bit in <c>tray_exist_bits</c> and <c>tray_is_bbl_bits</c> (<c>DevAms::GetTrayId</c>).</summary>
@@ -323,20 +363,20 @@ public static class ReportParser
     };
 
     /// <summary>The app's spool id: unit * 4 + slot for the four-slot units, the unit id for an AMS HT (one slot), and
-    /// past both ranges for the H3C's rack AMS.</summary>
+    /// past both ranges for a rack AMS (AMS 3H / AMS 3P).</summary>
     private static int SpoolId(AmsType t, int unit, int slot) => t switch
     {
         AmsType.Ht when unit >= 128 => unit,
         AmsType.Ams3H => Spool.Ams3HBase + slot,
-        AmsType.AmsB => Spool.AmsBBase + slot,
+        AmsType.Ams3P => Spool.Ams3PBase + slot,
         _ => unit * 4 + slot,
     };
 
     private static AmsType AmsTypeOf(int id, string? info, Dictionary<string, (string, string)> modules)
     {
         var type = Cast.ParseHex(info) is { } bits ? (ulong?)(bits & 0xF) : null;
-        if (type == 6 || modules.ContainsKey($"n10a/{id}")) return AmsType.Ams3H;
-        if (type == 7) return AmsType.AmsB;
+        if (type == 6 || modules.ContainsKey($"n10a/{id}") || (type is null && id is >= 32 and < 128 && modules.ContainsKey("n10a"))) return AmsType.Ams3H;
+        if (type == 7 || modules.ContainsKey($"n11a/{id}") || (type is null && id is >= 32 and < 128 && modules.ContainsKey("n11a"))) return AmsType.Ams3P;
         if (type == 5) return AmsType.LiteMixed;
         if (id >= 128 || modules.ContainsKey($"n3s/{id}")) return AmsType.Ht;
         if (modules.ContainsKey($"n3f/{id}")) return AmsType.Pro2;

@@ -36,7 +36,7 @@ internal sealed partial class Shell
         if (session.Status?.DoorOpen is not null) Detail(left, "Door", () => Loc.T(session.Status?.DoorOpen == true ? "Open" : "Closed"), "door-symbolic");
         if (session.Status?.ChamberLightOn is not null) Detail(left, "Light", () => Loc.T(session.ChamberLightOn ? "On" : "Off"), "display-brightness-symbolic");
         Detail(right, "Network", () => session.Status?.WifiSignal is { } signal ? $"{WifiDescription(signal)} ({signal} dBm)" : "—", "network-wireless-symbolic");
-        Detail(right, "Storage", () => session.Status?.HasSdCard is { } sd ? Loc.T(sd ? "SD card inserted" : "No SD card") : "—", "media-flash-symbolic");
+        Detail(right, "Storage", () => (session.Config.Model?.Storage).Describe(session.Status?.HasSdCard), session.Config.Model?.Storage == StorageMedia.UsbDrive ? "drive-removable-media-symbolic" : "media-flash-symbolic");
         Detail(right, "Live View", () => session.Status?.LiveViewEnabled is { } live ? Loc.T(live ? "On" : "Off") : "—", "camera-video-symbolic");
         Detail(right, "Firmware", () => session.Status?.Firmware ?? "—", "application-x-firmware-symbolic");
         row.Append(left); row.Append(right); _pageHost.Append(row);
@@ -48,7 +48,7 @@ internal sealed partial class Shell
             Detail(dimensions, "Nozzles", () => Loc.F(model.NozzleCount == 2 ? "Two, up to %lld °C" : "One, up to %lld °C", model.NozzleMax), "applications-engineering-symbolic");
             Detail(capabilities, "Bed", () => Loc.F("Up to %lld °C", model.BedMax), "weather-fog-symbolic");
             Detail(capabilities, "Fans", () => string.Join(", ", new[] { Loc.T("Part cooling"), model.HasAuxFan ? Loc.T("aux") : null, model.HasChamberFan ? Loc.T("chamber") : null }.OfType<string>()), "sensors-fan-symbolic");
-            Detail(capabilities, "Filament", () => model.UsesAmsLite ? "AMS Lite" : "AMS, AMS 2 Pro, AMS HT", "media-optical-symbolic");
+            Detail(capabilities, "Filament", () => model.FilamentSystemsText, "media-optical-symbolic");
             specs.Append(dimensions); specs.Append(capabilities); _pageHost.Append(specs);
         }
         AppendPrinterSettings(session);
@@ -251,7 +251,12 @@ internal sealed partial class Shell
             root.Append(IssueCard(session, _panelUpdates));
             if (_settings.Get(AppSettings.Keys.PanelTemperatures, true)) root.Append(TemperatureStrip(session, false, _panelUpdates));
             if (_settings.Get(AppSettings.Keys.PanelFilament, true)) root.Append(AmsStrip(session, _panelUpdates));
-            if (_settings.Get(AppSettings.Keys.PanelFans, false)) root.Append(Live(() => DesktopPanel.FanText(session.Status), _panelUpdates, "caption", "muted"));
+            if (_settings.Get(AppSettings.Keys.PanelFans, false))
+            {
+                var fans = Live(() => DesktopPanel.FanText(session.Status), _panelUpdates, "caption", "muted");
+                fans.SetWrap(true);
+                root.Append(fans);
+            }
         }
         else root.Append(Button("list-add-symbolic", Loc.T("Add Printer…"), Present, true));
         if (!_license.HasAccess)

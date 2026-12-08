@@ -8,6 +8,8 @@ enum PrinterShape: Equatable, Sendable {
     case wide
     /// H3C: a wide closed box with nine docked tools and the AMS 3H built into a hood on top.
     case h3c
+    /// P3C: an enclosed box with seven docked tools and the AMS 3P built into a hood on top.
+    case p3c
     /// P1P: the CoreXY frame without panels.
     case openFrame
     /// A1 and A2L: an open bed-slinger under an arch-shaped gantry.
@@ -25,6 +27,7 @@ enum PrinterShape: Equatable, Sendable {
         if m.contains("mini") || m == "n1" || m == "a12" || m == "a04" { self = .mini }
         else if m.hasPrefix("a1") || m.hasPrefix("a2") || m == "n2s" || m == "a11" || m == "n9" { self = .bedSlinger }
         else if m.hasPrefix("h3") || m.hasPrefix("n10") { self = .h3c }
+        else if m.hasPrefix("p3") || m.hasPrefix("n11") { self = .p3c }
         else if m.hasPrefix("h2") || m.hasPrefix("o1") || m.hasPrefix("o2") { self = .wide }
         else if m == "p1p" || m == "c11" { self = .openFrame }
         else { self = .enclosed }
@@ -251,11 +254,12 @@ struct PrinterArt: View {
             let box = CGRect(x: 14, y: 6, width: 72, height: 14)
             ctx.stroke(Path(roundedRect: box, cornerRadius: 3.5, style: .continuous), with: .color(white.opacity(0.75)), lineWidth: 1.4)
             let slotW = (box.width - 8) / CGFloat(max(spools.count, 1))
+            let radius = min(3.6, max(1.8, (slotW - 2.6) / 2))
             for (i, color) in spools.enumerated() {
-                let r = CGRect(x: box.minX + 4 + CGFloat(i) * slotW + slotW / 2 - 3.6, y: box.midY - 3.6, width: 7.2, height: 7.2)
+                let r = CGRect(x: box.minX + 4 + CGFloat(i) * slotW + slotW / 2 - radius, y: box.midY - radius, width: radius * 2, height: radius * 2)
                 ctx.fill(Path(ellipseIn: r), with: .color(white.opacity(color == nil ? 0.18 : 0.85)))
                 if i == activeSpool {
-                    ctx.stroke(Path(ellipseIn: r.insetBy(dx: -1.6, dy: -1.6)), with: .color(white), lineWidth: 1)
+                    ctx.stroke(Path(ellipseIn: r.insetBy(dx: -1.4, dy: -1.4)), with: .color(white), lineWidth: 1)
                 }
             }
         }
@@ -527,16 +531,19 @@ struct PrinterArt: View {
         ctx.stroke(path, with: .color(.white.opacity(0.18)), lineWidth: 0.6)
         let count = max(spools.count, 1)
         let slotW = (box.width - 8) / CGFloat(count)
+        let radius = min(3.6, max(1.8, (slotW - 3) / 2))
+        let core = radius * 0.31
         for (i, color) in spools.enumerated() {
             let r = CGRect(x: box.minX + 4 + CGFloat(i) * slotW + 1, y: box.minY + 3, width: slotW - 2, height: 8)
             let slot = Path(roundedRect: r, cornerRadius: 2, style: .continuous)
             ctx.fill(slot, with: .color(Color(white: 0.06)))
             if let color {
-                let spool = Path(ellipseIn: CGRect(x: r.midX - 3.6, y: r.midY - 3.6, width: 7.2, height: 7.2))
+                let spool = Path(ellipseIn: CGRect(x: r.midX - radius, y: r.midY - radius, width: radius * 2, height: radius * 2))
                 ctx.fill(spool, with: .color(color))
                 ctx.fill(spool, with: .linearGradient(Gradient(colors: [.white.opacity(0.35), .black.opacity(0.25)]),
-                                                      startPoint: CGPoint(x: r.midX - 3, y: r.midY - 3), endPoint: CGPoint(x: r.midX + 3, y: r.midY + 3)))
-                ctx.fill(Path(ellipseIn: CGRect(x: r.midX - 1.1, y: r.midY - 1.1, width: 2.2, height: 2.2)), with: .color(Color(white: 0.1)))
+                                                      startPoint: CGPoint(x: r.midX - radius * 0.85, y: r.midY - radius * 0.85),
+                                                      endPoint: CGPoint(x: r.midX + radius * 0.85, y: r.midY + radius * 0.85)))
+                ctx.fill(Path(ellipseIn: CGRect(x: r.midX - core, y: r.midY - core, width: core * 2, height: core * 2)), with: .color(Color(white: 0.1)))
             }
             if i == activeSpool {
                 ctx.stroke(Path(roundedRect: r.insetBy(dx: -0.4, dy: -0.4), cornerRadius: 2.2, style: .continuous),

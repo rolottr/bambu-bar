@@ -7,10 +7,10 @@
      "check": 0,
      "chip_id": "0000000000000000000000000000000",
      "dry_time": 0,
-     "humidity": "4",
+     "humidity": "3",
      "id": "0",
      "info": "1001",
-     "temp": "25.1",
+     "temp": "30.5",
      "tray": [
       {
        "bed_temp": "0",
@@ -27,7 +27,7 @@
        "nozzle_temp_min": "230",
        "remain": 57,
        "state": 11,
-       "tag_uid": "59CF188305310100",
+       "tag_uid": "8BA9A70E198B0100",
        "total_len": 330000,
        "tray_color": "1F79E5FF",
        "tray_diameter": "0.00",
@@ -37,7 +37,7 @@
        "tray_temp": "0",
        "tray_time": "0",
        "tray_type": "PETG",
-       "tray_uuid": "7D1E7212783E4663A99C4D67CF15109D",
+       "tray_uuid": "B69F75009BE1486CBC3D183493F7C3C8",
        "tray_weight": "1000",
        "xcam_info": "000000000000000000000000"
       },
@@ -56,7 +56,7 @@
        "nozzle_temp_min": "230",
        "remain": 12,
        "state": 11,
-       "tag_uid": "D0B7F2DB23710100",
+       "tag_uid": "0EF6D856D9720100",
        "total_len": 330000,
        "tray_color": "ADB1B2FF",
        "tray_diameter": "0.00",
@@ -66,7 +66,7 @@
        "tray_temp": "0",
        "tray_time": "0",
        "tray_type": "PETG",
-       "tray_uuid": "51D93F9F4AE7433284D80B37441F6128",
+       "tray_uuid": "A34A925DA8814B68803680560024AFEA",
        "tray_weight": "1000",
        "xcam_info": "000000000000000000000000"
       },
@@ -305,7 +305,7 @@
    "tray_weight": "0",
    "xcam_info": "000000000000000000000000"
   },
-  "wifi_signal": "-57dBm",
+  "wifi_signal": "-68dBm",
   "xcam": {
    "buildplate_marker_detector": true
   }

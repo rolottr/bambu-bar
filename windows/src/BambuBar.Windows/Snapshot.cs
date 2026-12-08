@@ -513,7 +513,7 @@ public static class Snapshot
     }
 
     /// <summary>
-    /// The 3D model of every shape, printing at 60 % with four AMS spools (nine on the H3C), in the view the panel and the
+    /// The 3D model of every shape, printing at 60 % with four AMS spools (seven on the P3C, nine on the H3C), in the view the panel and the
     /// Printer page use, shown in a window of its own off screen and read back from Direct3D: chamber light on and off,
     /// over the panel's light and dark cards, at 2× (<c>model3d-&lt;shape&gt;.png</c>). <c>model3d.txt</c> says which
     /// renderer drew them (the graphics card, or WARP on a runner without one) with the renderer's log, or "fallback"
@@ -562,9 +562,12 @@ public static class Snapshot
     private static (BitmapSource? Sheet, string Note) RenderModel(PrinterShape shape)
     {
         const double width = 240, height = 288, scale = 2;
-        string?[] spools = shape == PrinterShape.H3C
-            ? ["F4F4F4FF", "161616FF", "E8232BFF", "1F4FC4FF", "F5C518FF", "2FB24CFF", "FF7A1AFF", "8A4FD8FF", "9AA0A6FF"]
-            : ["F4F4F4FF", "161616FF", "E8232BFF", "1F4FC4FF"];
+        string?[] spools = shape switch
+        {
+            PrinterShape.H3C => ["F4F4F4FF", "161616FF", "E8232BFF", "1F4FC4FF", "F5C518FF", "2FB24CFF", "FF7A1AFF", "8A4FD8FF", "9AA0A6FF"],
+            PrinterShape.P3C => ["F4F4F4FF", "161616FF", "E8232BFF", "1F4FC4FF", "F5C518FF", "2FB24CFF", "FF7A1AFF"],
+            _ => ["F4F4F4FF", "161616FF", "E8232BFF", "1F4FC4FF"],
+        };
         var scene = new PrinterArt.Scene
         {
             Shape = shape, State = JobState.Printing, Progress = 0.6, Filament = "FF7A1AFF", Spools = spools, LightOn = true,

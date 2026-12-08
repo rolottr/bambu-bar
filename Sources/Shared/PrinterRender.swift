@@ -8,6 +8,7 @@ extension PrinterShape {
         case .enclosed: return "enclosed"
         case .wide: return "wide"
         case .h3c: return "h3c"
+        case .p3c: return "p3c"
         case .openFrame: return "openFrame"
         case .bedSlinger: return "bedSlinger"
         case .mini: return "mini"
@@ -25,6 +26,7 @@ final class PrinterRenderSet: @unchecked Sendable {
         var size: [CGFloat]
         var part: Box
         var model: Box?
+        var spoolOrder: [Int]?
     }
 
     let body: NSImage
@@ -34,6 +36,7 @@ final class PrinterRenderSet: @unchecked Sendable {
     let bareDark: NSImage?
     let part: NSImage
     let spools: [NSImage]
+    let spoolOrder: [Int]
     let sheen: NSImage?
     let canvas: CGSize
     /// Where the finished print sits, in canvas pixels from the top left.
@@ -54,8 +57,15 @@ final class PrinterRenderSet: @unchecked Sendable {
         bare = image("bare")
         bareDark = image("baredark")
         self.part = part
-        // Four AMS spools, or the H3C's nine.
-        spools = (0..<9).compactMap { image("spool\($0)") }
+        // Four AMS spools, seven for the P3C's AMS 3P, or nine for the H3C's AMS 3H.
+        let loadedSpools = (0..<9).compactMap { image("spool\($0)") }
+        spools = loadedSpools
+        if let order = anchors.spoolOrder, order.count == loadedSpools.count,
+           Set(order) == Set(0..<loadedSpools.count) {
+            spoolOrder = order
+        } else {
+            spoolOrder = Array(0..<loadedSpools.count)
+        }
         sheen = image("sheen")
         canvas = CGSize(width: anchors.size[0], height: anchors.size[1])
         partBox = anchors.part
@@ -126,9 +136,9 @@ struct PrinterRender: View {
                         .offset(x: (box.x - box.w * 0.025) * scale, y: (box.y + box.h) * scale - box.w * scale * 0.11)
                 }
                 layer(bodyImage)
-                ForEach(Array(renders.spools.enumerated()), id: \.offset) { index, image in
-                    if index < spools.count, let color = spools[index] {
-                        layer(renders.tinted(image, color))
+                ForEach(renders.spoolOrder, id: \.self) { index in
+                    if index < renders.spools.count, index < spools.count, let color = spools[index] {
+                        layer(renders.tinted(renders.spools[index], color))
                     }
                 }
                 if shownFraction > 0 {

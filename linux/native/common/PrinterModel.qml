@@ -9,6 +9,7 @@ Item {
     property real pitch: 10
     property var parts: []
     property var spools: []
+    property var spoolNodes: []
     property var moving: []
     property var tinted: []
     property real tick: 0
@@ -16,6 +17,7 @@ Item {
     function collect(node) {
         const name = node.objectName || ""
         if (/^Part_\d+$/.test(name)) parts.push(node)
+        if (/^Spool_\d+$/.test(name)) spoolNodes.push(node)
         if (/^Filament_\d+$/.test(name)) spools.push(node)
         if (name === "Toolhead") moving.push({node:node,x:node.x,z:node.z})
         for (const child of node.children || []) collect(child)
@@ -43,9 +45,14 @@ Item {
             tint(part, color(printer.activeColor, "#21cc6b"))
         }
         const loaded = (printer.ams || []).reduce((all,a) => all.concat(a.spools || []), [])
+        const isLoaded = entry => !!(entry && entry.loaded !== false && !/^0{8}$/.test(entry.color || ""))
+        for (const node of spoolNodes) {
+            const index = Number(node.objectName.slice(6))
+            node.visible = isLoaded(loaded[index])
+        }
         for (const spool of spools) {
             const index = Number(spool.objectName.slice(9))
-            if (loaded[index]) tint(spool, color(loaded[index].color, "#888888"))
+            if (isLoaded(loaded[index])) tint(spool, color(loaded[index].color, "#888888"))
         }
     }
     onPrinterChanged: update()
@@ -61,7 +68,7 @@ Item {
             Loader3D {
                 id: model
                 source: Qt.resolvedUrl("models/" + (root.printer.shape || "enclosed") + "/Printer.qml")
-                onLoaded: { for (const entry of root.tinted) entry.material.destroy(); root.tinted=[];root.parts=[];root.spools=[];root.moving=[];root.collect(item);root.update() }
+                onLoaded: { for (const entry of root.tinted) entry.material.destroy(); root.tinted=[];root.parts=[];root.spools=[];root.spoolNodes=[];root.moving=[];root.collect(item);root.update() }
             }
         }
     }

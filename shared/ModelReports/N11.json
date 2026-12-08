@@ -1,5 +1,5 @@
 {
- "model": "N10",
+ "model": "N11",
  "print": {
   "2D": {
    "bs": {
@@ -63,7 +63,7 @@
        "nozzle_temp_min": "190",
        "remain": 48,
        "state": 11,
-       "tag_uid": "0C6625A5377F0100",
+       "tag_uid": "DFF1DBA3C90A0100",
        "total_len": 330000,
        "tray_color": "FFFFFFFF",
        "tray_diameter": "1.75",
@@ -71,7 +71,7 @@
        "tray_info_idx": "GFA01",
        "tray_sub_brands": "PLA Matte",
        "tray_type": "PLA",
-       "tray_uuid": "8956146D4E704A3085515C80ACA4BB76",
+       "tray_uuid": "62201636CF7045BBB9D86FE4187BE0DD",
        "tray_weight": "1000",
        "xcam_info": "D007D007E803E8030000803F"
       },
@@ -95,7 +95,7 @@
        "nozzle_temp_min": "230",
        "remain": 57,
        "state": 11,
-       "tag_uid": "AC0B1D6BA2030100",
+       "tag_uid": "C5AE7A8C44AA0100",
        "total_len": 330000,
        "tray_color": "1F79E5FF",
        "tray_diameter": "1.75",
@@ -103,7 +103,7 @@
        "tray_info_idx": "GFG02",
        "tray_sub_brands": "PETG HF",
        "tray_type": "PETG",
-       "tray_uuid": "9297999045024C68B1C968D37EA9936B",
+       "tray_uuid": "5B7F55A82F754D98B23A73E050983B7C",
        "tray_weight": "1000",
        "xcam_info": "D007D007E803E8030000803F"
       },
@@ -122,7 +122,7 @@
        "nozzle_temp_min": "190",
        "remain": 99,
        "state": 11,
-       "tag_uid": "A5370BC3F77D0100",
+       "tag_uid": "D43DC0B640AF0100",
        "total_len": 330000,
        "tray_color": "61C680FF",
        "tray_diameter": "1.75",
@@ -130,7 +130,7 @@
        "tray_info_idx": "GFA01",
        "tray_sub_brands": "PLA Matte",
        "tray_type": "PLA",
-       "tray_uuid": "64CCF5FB3D844F3CB798C73C9F30BE3C",
+       "tray_uuid": "42D7F3E60E0D418A998FB646B99440C8",
        "tray_weight": "1000",
        "xcam_info": "D007D007E803E8030000803F"
       },
@@ -154,7 +154,7 @@
        "nozzle_temp_min": "190",
        "remain": 64,
        "state": 11,
-       "tag_uid": "695EBBC343780100",
+       "tag_uid": "98450E128BDF0100",
        "total_len": 330000,
        "tray_color": "FF6A13FF",
        "tray_diameter": "1.75",
@@ -162,24 +162,62 @@
        "tray_info_idx": "GFA00",
        "tray_sub_brands": "PLA Basic",
        "tray_type": "PLA",
-       "tray_uuid": "682EACD0C7384664BB5E6A457BFEEA33",
+       "tray_uuid": "D7813B299A1B4BF5A88D1664A4329242",
        "tray_weight": "1000",
        "xcam_info": "D007D007E803E8030000803F"
       },
       {
+       "bed_temp": "35",
+       "bed_temp_type": "1",
+       "cali_idx": -1,
+       "cols": [
+        "EAECEBFF"
+       ],
+       "ctype": 0,
+       "drying_temp": "55",
+       "drying_time": "8",
        "id": "6",
-       "print_status": 0,
-       "state": 160
-      },
+       "nozzle_temp_max": "230",
+       "nozzle_temp_min": "190",
+       "remain": 35,
+       "state": 11,
+       "tag_uid": "3EC78CCB156E0100",
+       "total_len": 330000,
+       "tray_color": "EAECEBFF",
+       "tray_diameter": "1.75",
+       "tray_id_name": "A05-D1",
+       "tray_info_idx": "GFA05",
+       "tray_sub_brands": "PLA Silk",
+       "tray_type": "PLA",
+       "tray_uuid": "CC6A51624C614C9DBB433361F738E9B2",
+       "tray_weight": "1000",
+       "xcam_info": "D007D007E803E8030000803F"
+      }
+     ],
+     "zone_info": [
       {
-       "id": "7",
-       "print_status": 0,
-       "state": 160
-      },
-      {
-       "id": "8",
-       "print_status": 0,
-       "state": 160
+       "dry_setting": {
+        "dry_duration": -1,
+        "dry_filament": "",
+        "dry_temperature": -1
+       },
+       "dry_sf_reason": [],
+       "dry_time": 0,
+       "humidity": "2",
+       "humidity_raw": "38",
+       "info": "240002007",
+       "temp": "25.4",
+       "zone_dry_info": "0",
+       "zone_id": 0,
+       "zone_slots": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+       ]
       }
      ]
     }
@@ -194,12 +232,12 @@
    "insert_flag": true,
    "power_on_flag": false,
    "stat": 0,
-   "tray_exist_bits": "5a000000000",
+   "tray_exist_bits": "da000000000",
    "tray_hall_out_bits": "0",
-   "tray_is_bbl_bits": "5a000000000",
+   "tray_is_bbl_bits": "da000000000",
    "tray_now": "255",
    "tray_pre": "255",
-   "tray_read_done_bits": "5a000000000",
+   "tray_read_done_bits": "da000000000",
    "tray_reading_bits": "0",
    "tray_tar": "255",
    "unbind_ams_stat": 0,
@@ -290,13 +328,6 @@
       "range": 6553600,
       "state": 40,
       "tar_state": 40
-     },
-     {
-      "func": 10,
-      "id": 240,
-      "range": 6553600,
-      "state": 35,
-      "tar_state": 35
      }
     ],
     "subFunc": 0,
@@ -500,42 +531,6 @@
       "rfid": 0,
       "sn": "<SN-REDACTED>",
       "snow": 63999,
-      "stat": 1,
-      "temp": 25,
-      "tm": 350,
-      "type": "HS01",
-      "wear": 0.0
-     },
-     {
-      "addr_id": 7,
-      "base_type": 1,
-      "c_t": 0,
-      "color_m": "00000000",
-      "diameter": 0.4,
-      "fila_id": "",
-      "id": 23,
-      "p_t": 0,
-      "rfid": 0,
-      "sn": "<SN-REDACTED>",
-      "snow": 63488,
-      "stat": 1,
-      "temp": 25,
-      "tm": 350,
-      "type": "HT01",
-      "wear": 0.0
-     },
-     {
-      "addr_id": 8,
-      "base_type": 0,
-      "c_t": 0,
-      "color_m": "00000000",
-      "diameter": 0.4,
-      "fila_id": "",
-      "id": 24,
-      "p_t": 0,
-      "rfid": 0,
-      "sn": "<SN-REDACTED>",
-      "snow": 63487,
       "stat": 1,
       "temp": 25,
       "tm": 350,
@@ -778,66 +773,6 @@
     "ctype": 0,
     "drying_temp": "0",
     "drying_time": "0",
-    "id": "247",
-    "ins_cyc": 1,
-    "nozzle_temp_max": "0",
-    "nozzle_temp_min": "0",
-    "print_status": 0,
-    "remain": -1,
-    "remain_g": -1,
-    "state": 1,
-    "tag_uid": "0000000000000000",
-    "total_len": 330000,
-    "tray_color": "00000000",
-    "tray_diameter": "1.75",
-    "tray_id_name": "",
-    "tray_info_idx": "",
-    "tray_sub_brands": "",
-    "tray_type": "",
-    "tray_uuid": "00000000000000000000000000000000",
-    "tray_weight": "-1",
-    "xcam_info": "000000000000000000000000"
-   },
-   {
-    "bed_temp": "0",
-    "bed_temp_type": "0",
-    "cali_idx": -1,
-    "cols": [
-     "00000000"
-    ],
-    "ctype": 0,
-    "drying_temp": "0",
-    "drying_time": "0",
-    "id": "248",
-    "ins_cyc": 1,
-    "nozzle_temp_max": "0",
-    "nozzle_temp_min": "0",
-    "print_status": 0,
-    "remain": -1,
-    "remain_g": -1,
-    "state": 1,
-    "tag_uid": "0000000000000000",
-    "total_len": 330000,
-    "tray_color": "00000000",
-    "tray_diameter": "1.75",
-    "tray_id_name": "",
-    "tray_info_idx": "",
-    "tray_sub_brands": "",
-    "tray_type": "",
-    "tray_uuid": "00000000000000000000000000000000",
-    "tray_weight": "-1",
-    "xcam_info": "000000000000000000000000"
-   },
-   {
-    "bed_temp": "0",
-    "bed_temp_type": "0",
-    "cali_idx": -1,
-    "cols": [
-     "00000000"
-    ],
-    "ctype": 0,
-    "drying_temp": "0",
-    "drying_time": "0",
     "id": "249",
     "ins_cyc": 1,
     "nozzle_temp_max": "0",
@@ -1052,5 +987,5 @@
   },
   "xcam_status": "0"
  },
- "serial": "32XF00000000016"
+ "serial": "331F00000000016"
 }

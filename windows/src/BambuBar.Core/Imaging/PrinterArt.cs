@@ -37,7 +37,7 @@ public static class PrinterArt
 
     internal const int MaxCachedSets = 2;
 
-    private sealed class RenderSet(string name, Box partBox, Box? modelBox, bool hasBare, int spoolCount)
+    private sealed class RenderSet(string name, Box partBox, Box? modelBox, bool hasBare, int spoolCount, int[] spoolOrder)
     {
         private readonly Lock _gate = new();
         private readonly Dictionary<string, Rgba?> _layers = new(StringComparer.Ordinal);
@@ -46,6 +46,7 @@ public static class PrinterArt
         public Box? ModelBox { get; } = modelBox;
         public bool HasBare { get; } = hasBare;
         public int SpoolCount { get; } = spoolCount;
+        public int[] SpoolOrder { get; } = spoolOrder;
 
         public Rgba? Layer(string suffix)
         {
@@ -104,12 +105,21 @@ public static class PrinterArt
                 e.GetProperty("w").GetDouble(), e.GetProperty("h").GetDouble());
             var spools = 0;
             while (spools < 9 && Exists(name, $"spool{spools}")) spools++;
+            int[]? order = null;
+            if (doc.RootElement.TryGetProperty("spoolOrder", out var orderEl) && orderEl.ValueKind == JsonValueKind.Array)
+            {
+                var parsed = orderEl.EnumerateArray().Select(e => e.GetInt32()).ToArray();
+                if (parsed.Length == spools && parsed.All(i => i >= 0 && i < spools) && parsed.Distinct().Count() == spools)
+                    order = parsed;
+            }
+            order ??= Enumerable.Range(0, spools).ToArray();
             created = new RenderSet(
                 name,
                 BoxOf(doc.RootElement.GetProperty("part")),
                 doc.RootElement.TryGetProperty("model", out var model) ? BoxOf(model) : null,
                 hasBare: Exists(name, "bare") && Exists(name, "baredark"),
-                spoolCount: spools);
+                spoolCount: spools,
+                spoolOrder: order);
         }
 
         lock (CacheGate)
@@ -152,9 +162,10 @@ public static class PrinterArt
             canvas.Shadow(box.X - box.W * 0.025, box.Y + box.H - box.W * 0.11, box.W * 1.05, box.W * 0.16, box.W * 0.5);
         }
         canvas.Draw(body);
-        for (var i = 0; i < set.SpoolCount && i < spools.Count; i++)
+        foreach (var i in set.SpoolOrder)
         {
-            if (spools[i] is { } color && set.Layer($"spool{i}") is { } spoolLayer) canvas.DrawTinted(spoolLayer, color);
+            if (i < spools.Count && spools[i] is { } color && set.Layer($"spool{i}") is { } spoolLayer)
+                canvas.DrawTinted(spoolLayer, color);
         }
         var shown = ShownFraction(scene.State, scene.Progress);
         if (shown > 0 && set.Layer("part") is { } part)

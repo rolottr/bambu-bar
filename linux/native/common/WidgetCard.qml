@@ -153,21 +153,24 @@ Rectangle {
                     Line { text: root.snapshot && root.snapshot.ams ? root.snapshot.ams.humidity || "" : ""; horizontalAlignment: Text.AlignRight; font.pixelSize: 11; color: root.kit.muted }
                 }
                 RowLayout {
+                    id: cardSpools
+                    readonly property var items: root.snapshot ? (root.snapshot.spools || []) : []
+                    readonly property int ringSize: items.length > 6 ? 34 : items.length > 4 ? 42 : 50
                     visible: root.large && root.snapshot !== null
-                    spacing: 8
+                    spacing: items.length > 4 ? 3 : 8
                     Repeater {
-                        model: root.snapshot ? root.snapshot.spools : []
+                        model: cardSpools.items
                         ColumnLayout {
                             required property var modelData
-                            Layout.fillWidth: true
+                            Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.minimumWidth: 0
                             spacing: 3
                             Rectangle {
                                 Layout.alignment: Qt.AlignHCenter
-                                width: 50; height: 50; radius: 25; color: "transparent"
-                                border.width: 4; border.color: modelData.empty ? root.kit.muted : modelData.color
-                                Text { anchors.centerIn: parent; text: modelData.amount || modelData.label; color: root.kit.foreground; font.pixelSize: 11 }
+                                width: cardSpools.ringSize; height: cardSpools.ringSize; radius: width / 2; color: "transparent"
+                                border.width: cardSpools.items.length > 6 ? 3 : 4; border.color: modelData.empty ? root.kit.muted : modelData.color
+                                Text { anchors.centerIn: parent; width: parent.width - 8; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: modelData.amount || modelData.label; color: root.kit.foreground; font.pixelSize: cardSpools.items.length > 6 ? 9 : 11 }
                             }
-                            Text { Layout.alignment: Qt.AlignHCenter; text: modelData.name; color: modelData.active ? root.kit.foreground : root.kit.muted; font.pixelSize: 11; font.bold: modelData.active }
+                            Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: modelData.name; color: modelData.active ? root.kit.foreground : root.kit.muted; font.pixelSize: 11; font.bold: modelData.active }
                         }
                     }
                 }

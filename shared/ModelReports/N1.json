@@ -28,7 +28,7 @@
        "nozzle_temp_min": "190",
        "remain": 64,
        "state": 11,
-       "tag_uid": "607794F847E70100",
+       "tag_uid": "7EC24B102FD80100",
        "total_len": 330000,
        "tray_color": "FF6A13FF",
        "tray_diameter": "0.00",
@@ -38,7 +38,7 @@
        "tray_temp": "0",
        "tray_time": "0",
        "tray_type": "PLA",
-       "tray_uuid": "7228888470164D2E985347025CCADF37",
+       "tray_uuid": "A218532C518048C7ACF9864333414D94",
        "tray_weight": "1000",
        "xcam_info": "000000000000000000000000"
       },
@@ -296,7 +296,7 @@
    "tray_weight": "0",
    "xcam_info": "000000000000000000000000"
   },
-  "wifi_signal": "-64dBm",
+  "wifi_signal": "-68dBm",
   "xcam": {
    "buildplate_marker_detector": true
   }

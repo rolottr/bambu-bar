@@ -4,7 +4,7 @@
   "ams" : [
     {
       "dryingMinutesLeft" : 0,
-      "humidity" : 42,
+      "humidity" : 39,
       "humidityLevel" : 4,
       "id" : 32,
       "kind" : "ams3h",
@@ -211,7 +211,7 @@
           "weight" : null
         }
       ],
-      "temperature" : 29.5,
+      "temperature" : 25.600000000000001,
       "title" : "AMS 3H"
     }
   ],
@@ -279,5 +279,5 @@
   "taskID" : "100014",
   "totalLayers" : 240,
   "updateAvailable" : false,
-  "wifiSignal" : -68
+  "wifiSignal" : -65
 }

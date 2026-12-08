@@ -100,7 +100,7 @@
           "weight" : null
         }
       ],
-      "temperature" : 26.699999999999999,
+      "temperature" : 27.199999999999999,
       "title" : "AMS A"
     }
   ],
@@ -168,5 +168,5 @@
   "taskID" : "100003",
   "totalLayers" : 240,
   "updateAvailable" : false,
-  "wifiSignal" : -67
+  "wifiSignal" : -58
 }

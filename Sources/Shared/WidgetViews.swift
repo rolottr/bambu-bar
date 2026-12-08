@@ -472,14 +472,20 @@ struct LargeWidgetView: View {
                                     .font(.system(size: 10.5, weight: .medium)).foregroundStyle(.secondary)
                             }
                         }
+                        let swatchSize: CGFloat = unit.spools.count > 6 ? 28 : 34
                         HStack(spacing: 0) {
                             ForEach(unit.spools) { spool in
                                 VStack(spacing: 3) {
-                                    SpoolSwatch(spool: spool, active: spool.id == s.activeSpoolID && s.state.isActive, size: 34)
+                                    SpoolSwatch(spool: spool, active: spool.id == s.activeSpoolID && s.state.isActive, size: swatchSize)
                                     Text(spool.isLoaded ? spool.material : String(localized: "Empty", comment: "Filament slot"))
-                                        .font(.system(size: 10.5, weight: .semibold)).lineLimit(1)
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.75)
                                     Text(spool.isLoaded ? spool.amountText : spool.label)
-                                        .font(.system(size: 10)).foregroundStyle(.secondary)
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.75)
                                 }
                                 .frame(maxWidth: .infinity)
                             }
@@ -650,9 +656,12 @@ struct WidgetSpoolRow: View {
     var size: CGFloat
 
     var body: some View {
-        HStack(spacing: 6) {
-            ForEach(status.allSpools.filter { $0.isLoaded || !$0.isExternal }.prefix(8)) { spool in
-                SpoolSwatch(spool: spool, active: spool.id == status.activeSpoolID && status.state.isActive, size: size)
+        let items = Array(status.allSpools.filter { $0.isLoaded || !$0.isExternal }.prefix(8))
+        let compact = items.count > 6
+        let swatch = compact ? min(size, 20) : size
+        HStack(spacing: compact ? 4 : 6) {
+            ForEach(items) { spool in
+                SpoolSwatch(spool: spool, active: spool.id == status.activeSpoolID && status.state.isActive, size: swatch)
             }
         }
     }

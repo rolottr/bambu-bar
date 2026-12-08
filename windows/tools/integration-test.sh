@@ -3,7 +3,7 @@
 # the same ones the Mac's scripts/integration-test.sh uses: the mock fleet (serials in mixed case) and the mock camera.
 #   windows/tools/integration-test.sh           start the simulators, run the tests, stop them
 #   windows/tools/integration-test.sh --keep    leave the simulators running afterwards
-# Needs Docker and the .NET 10 SDK. Loopback ports 322, 6000, 18080 and 18801-18817 must be free, and UDP 2122.
+# Needs Docker and the .NET 10 SDK. Loopback ports 322, 6000, 18080 and 18801-18818 must be free, and UDP 2122.
 set -euo pipefail
 
 ROOT=${0:A:h:h:h}

@@ -10,7 +10,7 @@
      "humidity": "3",
      "id": "0",
      "info": "1001",
-     "temp": "27.5",
+     "temp": "26.0",
      "tray": [
       {
        "bed_temp": "0",
@@ -27,7 +27,7 @@
        "nozzle_temp_min": "190",
        "remain": 76,
        "state": 11,
-       "tag_uid": "56A641D6325A0100",
+       "tag_uid": "CE6CD113E0940100",
        "total_len": 330000,
        "tray_color": "000000FF",
        "tray_diameter": "0.00",
@@ -37,7 +37,7 @@
        "tray_temp": "0",
        "tray_time": "0",
        "tray_type": "PLA",
-       "tray_uuid": "9EC0AA6331CB4ADDA71A06B04587F0CA",
+       "tray_uuid": "DA52549C13664B3B93DB60531A069359",
        "tray_weight": "1000",
        "xcam_info": "000000000000000000000000"
       },
@@ -56,7 +56,7 @@
        "nozzle_temp_min": "190",
        "remain": 48,
        "state": 11,
-       "tag_uid": "1D122DCCDF010100",
+       "tag_uid": "56D019CA46B20100",
        "total_len": 330000,
        "tray_color": "FFFFFFFF",
        "tray_diameter": "0.00",
@@ -66,7 +66,7 @@
        "tray_temp": "0",
        "tray_time": "0",
        "tray_type": "PLA",
-       "tray_uuid": "A10A98A35BAC4BC2BB3953D703DDEB48",
+       "tray_uuid": "E3D5959C7CE5454992CF53F41A21F95B",
        "tray_weight": "1000",
        "xcam_info": "000000000000000000000000"
       },
@@ -85,7 +85,7 @@
        "nozzle_temp_min": "240",
        "remain": 70,
        "state": 11,
-       "tag_uid": "49DD6C9A78F10100",
+       "tag_uid": "F60DFD16F5AB0100",
        "total_len": 330000,
        "tray_color": "489FDFFF",
        "tray_diameter": "0.00",
@@ -95,7 +95,7 @@
        "tray_temp": "0",
        "tray_time": "0",
        "tray_type": "ABS",
-       "tray_uuid": "788192B713524C7284AAD085AEF8D54D",
+       "tray_uuid": "7DAFBF562FFC4C5D9C217EF19E94DFEA",
        "tray_weight": "1000",
        "xcam_info": "000000000000000000000000"
       },

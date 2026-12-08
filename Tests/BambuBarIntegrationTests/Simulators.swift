@@ -21,9 +21,9 @@ enum Simulators {
             ?? "shared/scripts/integration/out/BambuStudio.conf")
     }
 
-    static let fleetSize = 17
+    static let fleetSize = 18
     /// Listed in the settings, never answers: a printer that's switched off.
-    static let switchedOffPrinter = "01PF00000000017"
+    static let switchedOffPrinter = "01PF00000000018"
     /// Where the fleet sends its announcements (compose.yaml).
     static let announcementPort: UInt16 = 2122
 

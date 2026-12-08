@@ -98,17 +98,19 @@ def parse_hms_flicker_options(argv=None, env=None):
 #           big_fan1/2_speed as 0-15, the external spool as `vt_tray`. X1, P1 and A1 families. The A1 shape is
 #           a real report (../emulator/a1-sample.json).
 #   device  the flat fields plus a `device` block: packed temperatures, `ctc` for the chamber, `airduct` fans,
-#           the external spool as `vir_slot`. P2S (a real report, ../emulator/p2s-sample.json), H2, X2D, A2L, and
-#           the H3C from its own real report (../emulator/h3c-sample.json): an AMS 3H with nine slots and per-zone
-#           humidity, nine hotends in a rack, nine virtual slots, five fans.
+#           the external spool as `vir_slot`. P2S (a real report, ../emulator/p2s-sample.json), H2, X2D, A2L,
+#           H3C from its own real report (../emulator/h3c-sample.json): an AMS 3H with nine slots and per-zone
+#           humidity, nine hotends in a rack, nine virtual slots, five fans; and P3C (reconstructed from the H3C
+#           sample and Bambu Studio's N11 profile): an AMS 3P with seven slots, optional HT drying module (`device.ht`),
+#           seven hotends in a rack, seven virtual slots, four fans.
 # chamber: "sensor" reports a real reading, "placeholder" sends chamber_temper 5 without a sensor (P1, A1: the
 # app must hide it), None sends nothing. door: `fun` bit 12, the printer has a door sensor and reports it in `stat`.
 # lights: the nodes in lights_report, in the order the printer sends them. chamber_light is the chamber bar
 # (or the camera LED on the A series); chamber_light2 is a second bar, on the printers whose reports include it.
 # work_light is the toolhead light and stays flashing.
 # fans: the `airduct` parts as (id, func, percent while printing); by default part cooling, then aux and exhaust
-# where the model has them. Bambu Studio names a part by bits 4-11 of its id: 1 part, 2 aux, 3 exhaust, and on the
-# H3C 10 left aux and 15 chamber (resources/printers/N10.json, Widgets/FanControl.cpp).
+# where the model has them. Bambu Studio names a part by bits 4-11 of its id: 1 part, 2 aux, 3 exhaust, on the
+# P3C and H3C 10 left aux, and on the H3C 15 chamber (resources/printers/N10.json, N11.json, Widgets/FanControl.cpp).
 # Not sampled from hardware here: the A2L's exact fields follow the newer P2S/H2 format.
 def model(product, prefix, fmt, ams, nozzles=1, heater=None, chamber="sensor", aux=True, chamber_fan=True, door=True,
           lights=("chamber_light", "work_light"), fun=True, sample=None, fans=None):
@@ -140,18 +142,18 @@ MODELS = {
     "O1C": model("H2C", "31B", "device", "pro2", nozzles=2, heater=65, lights=H2_LIGHTS),
     "N10": model("H3C", "32X", "device", "ams3h", heater=65, sample="h3c",
                  fans=[(16, 0, 90), (32, 6, 30), (160, 5, 25), (48, 2, 40), (240, 10, 35)]),
+    "N11": model("P3C", "331", "device", "ams3p", sample="h3c",
+                 fans=[(16, 0, 90), (32, 6, 30), (160, 5, 25), (48, 2, 40)]),
 }
 # AMS unit `info` codes as the printers send them (low nibble, Bambu Studio's DevAmsType: 1 AMS, 2 AMS Lite,
-# 3 AMS 2 Pro, 4 AMS HT, 5 the A2L's AMS Lite, 6 the H3C's AMS 3H, as in h3c-sample.json).
+# 3 AMS 2 Pro, 4 AMS HT, 5 the A2L's AMS Lite, 6 the H3C's AMS 3H, 7 the P3C's AMS 3P).
 AMS_MODULE = {"pro2": ("n3f", "AMS 2 Pro", "1003"), "ams": ("ams", "AMS", "1001"), "lite": ("ams_f1", "AMS Lite", "1002"),
               "ht": ("n3s", "AMS HT", "1004"), "lite_mixed": ("ams_f1", "AMS Lite", "1005"),
-              "ams3h": ("n10a", "AMS 3H", "240002006"), "amsB": (None, "AMS-B", "240002007")}
-SLOTS = {"ht": 1, "ams3h": 9, "amsB": 9}
-# The H3C's rack AMS: the AMS 3H (type 6, rack A) as sampled, or the AMS-B (type 7, rack B). No AMS-B has been
-# sampled anywhere; from Bambu Studio's source (DevFilaSystem.cpp, DevNozzleRack.h): slots at tray_exist_bits 37+,
-# the unit at ams_exist_bits bit 14, no feeder motor. Guessed here: unit id 33, nine slots, and no humidity or
-# temperature (it may have no sensors), so the app shows none rather than a made-up value.
-RACK_AMS = {"ams3h": 32, "amsB": 33}
+              "ams3h": ("n10a", "AMS 3H", "240002006"), "ams3p": ("n11a", "AMS 3P", "240002007")}
+SLOTS = {"ht": 1, "ams3h": 9, "ams3p": 7}
+# Rack AMS units: the H3C's AMS 3H (type 6, rack A, 9 slots, tray_exist_bits 28+, ams_exist_bits bit 13) and the
+# P3C's AMS 3P (type 7, rack B, 7 slots, tray_exist_bits 37+, ams_exist_bits bit 14, module n11a).
+RACK_AMS = {"ams3h": 32, "ams3p": 33}
 
 
 def tray_bit(unit_id, kind, slot):
@@ -162,14 +164,14 @@ def tray_bit(unit_id, kind, slot):
         return 24 + slot
     if kind == "ams3h":
         return 28 + slot
-    if kind == "amsB":
+    if kind == "ams3p":
         return 37 + slot
     return unit_id * 4 + slot
 
 
 def unit_bit(unit_id, kind):
     """The unit's bit in ams_exist_bits."""
-    return {"ht": 4 + unit_id - 128, "lite_mixed": 12, "ams3h": 13, "amsB": 14}.get(kind, unit_id)
+    return {"ht": 4 + unit_id - 128, "lite_mixed": 12, "ams3h": 13, "ams3p": 14}.get(kind, unit_id)
 
 # Bambu Lab spools: (product, preset, colour code, RRGGBB, material). Colour codes are Bambu Studio's.
 def bambu(product, preset, code, hex_, material, remain):
@@ -201,7 +203,7 @@ H2C_UNITS = [("pro2", [SILVER, IVORY, None, PETG_BLUE]), ("pro2", [COBALT, SUNLU
              [SUNLU_PINK, PETG_BLUE, ORANGE, IVORY, GRASS, ABS_AZURE, PA6CF, None]]
 
 # name, model, state, job, progress %, job minutes, active slot, spools (AMS slots, or the external spool)[, more units]
-# Every model in MODELS once (the P1S twice, one switched off). The P1P runs without an AMS, from the external spool.
+# Every model in MODELS once (the P1S twice, one switched off, and the P3C twice: standard and with the HT dryer). The P1P runs without an AMS, from the external spool.
 PRINTERS = [
     ("Workshop P2S", "N7", "RUNNING", "Planetary Gearbox", 42, 210, 1, [SUNLU_PINK, GRASS, CHARCOAL, IVORY]),
     ("Garage P1S", "C12", "RUNNING", "Cable Clips x24", 77, 95, 0, [ORANGE, COBALT, None, TURQ]),
@@ -218,8 +220,9 @@ PRINTERS = [
     ("H2D Pro Line", "O1E", "IDLE", "", 0, 0, None, [PETG_BLUE, ORANGE, None, GRASS]),
     ("A2L Big Bed", "N9", "RUNNING", "Cosplay Helmet", 18, 720, 1, [IVORY, SUNLU_PINK, None, None]),
     ("H3C Rack", "N10", "RUNNING", "Nozzle Rack Test", 52, 300, 0, [ABS_AZURE, CHARCOAL, ORANGE, SILVER]),
-    # Reconstructed, not sampled: an H3C with the AMS-B (rack B) instead of the AMS 3H; see RACK_AMS.
-    ("H3C AMS-B", "N10", "RUNNING", "Tool Changer Demo", 30, 180, 2, [IVORY, None, PETG_BLUE, GRASS, None, ORANGE], [], "amsB"),
+    # Reconstructed from Bambu Studio's N11 profile: P3C with its 7-slot AMS 3P (and one with the HT drying module).
+    ("P3C SwapTek", "N11", "RUNNING", "Tool Changer Demo", 30, 180, 2, [IVORY, None, PETG_BLUE, GRASS, None, ORANGE, SILVER]),
+    ("P3C Dryer", "N11", "RUNNING", "TPU Gasket", 45, 160, 1, [ORANGE, TURQ, None, PETG_BLUE, GRASS, None, None], [], "ht"),
     ("Spare P1S", "C12", "OFFLINE", "", 0, 0, None, []),
 ]
 
@@ -265,7 +268,9 @@ class Printer:
         self.name, self.code, self.job_minutes, self.spools = name, code, minutes, spools
         self.m = MODELS[code]
         product, prefix, self.nozzles, self.heater = self.m["product"], self.m["prefix"], self.m["nozzles"], self.m["heater"]
-        self.ams_kind = None if code == "C11" else (spec[9] if len(spec) > 9 else self.m["ams"])
+        self.variant = spec[9] if len(spec) > 9 else None
+        self.ht_dryer = self.variant == "ht"
+        self.ams_kind = None if code == "C11" else self.m["ams"]
         # (unit id, AMS kind, spools) for every unit: four-slot ones from 0, AMS HTs from 128
         self.units = [(RACK_AMS.get(self.ams_kind, 0), self.ams_kind, spools)] if self.ams_kind else []
         for kind, unit_spools in (spec[8] if len(spec) > 8 else []):
@@ -300,10 +305,17 @@ class Printer:
 
     def make_version(self, base):
         version = copy.deepcopy(base)
-        # The H3C's own reply lists its AMS 3H ("n10a", no unit number) and its nine hotends as they are.
+        # The H3C's own reply lists its AMS 3H ("n10a", no unit number) and its nine hotends; the P3C uses "n11a" and
+        # seven hotends (he0-he6).
         keep = None if self.own_sample else ("ota", "mc", "th")
         modules = [m for m in version["info"]["module"] if keep is None or m["name"] in keep]
-        if self.own_sample and self.ams_kind != "ams3h":
+        if self.code == "N11":
+            modules = [m for m in modules if m["name"] not in ("he7", "he8")]
+            for m in modules:
+                if m["name"] == "n10a":
+                    m["name"] = "n11a"
+                    m["product_name"] = "AMS 3P"
+        elif self.own_sample and self.ams_kind != "ams3h":
             modules = [m for m in modules if m["name"] != "n10a"]  # no AMS 3H on this one
         for m in modules:
             if m["name"] == "ota" or not self.own_sample:
@@ -312,7 +324,7 @@ class Printer:
                 m["product_name"] = f"Bambu Lab {self.product}"
         for n, (unit_id, kind, _) in enumerate(self.units):
             if AMS_MODULE[kind][0] is None or self.own_sample and any(m["name"] == AMS_MODULE[kind][0] for m in modules):
-                continue  # the AMS-B's module name isn't known
+                continue  # already listed in the own-sample module list (AMS 3H / AMS 3P)
             prefix, title, _ = AMS_MODULE[kind]
             modules.append({"name": f"{prefix}/{unit_id}", "product_name": f"{title} ({n + 1})", "sn": f"{self.serial}-AMS{n}",
                             "hw_ver": "", "sw_ver": "01.00.00.00", "loader_ver": "00.00.00.00", "flag": 0, "visible": True})
@@ -442,9 +454,24 @@ class Printer:
                     part["tar_state"] = part["state"]  # the H3C also reports the target
                 parts.append(part)
             device["airduct"]["parts"] = parts
-            if self.ams_kind == "amsB" and isinstance(device.get("holder"), dict):
-                # Rack type in `info2` bits 1-4 (DevNozzleRack.cpp): 1 rack A (the sample's), 2 rack B.
-                device["holder"]["info2"] = device["holder"]["info2"] & ~(0xF << 1) | (2 << 1)
+            if self.code == "N11":
+                # P3C: 7-tool rack (RackType_B in holder.info2 bits 1-4), 7 rack nozzles (addr_id 0-6), and optional
+                # HT drying module (`device.ht`, DevDryer.cpp).
+                if isinstance(device.get("holder"), dict):
+                    device["holder"]["info2"] = device["holder"]["info2"] & ~(0xF << 1) | (2 << 1)
+                if isinstance(device.get("nozzle"), dict) and isinstance(device["nozzle"].get("info"), list):
+                    device["nozzle"]["info"] = [n for n in device["nozzle"]["info"] if n.get("addr_id", 0) < 7]
+                device["ht"] = {
+                    "filament": "TPU",
+                    "forbid_reason": [],
+                    "humidity_level": 5,
+                    "humidity_raw": 18,
+                    "remain_time": 185,
+                    "state": 137,  # power adapter on (bit 0), DryStatus::Drying (bits 2-5 = 2), Heating (bits 7-8 = 1)
+                    "temp_cur": 65.0,
+                    "temp_tar": 65.0,
+                    "total_time": 480,
+                } if self.ht_dryer else None
 
         ams = r["ams"]
         if self.ams_kind:
@@ -453,9 +480,17 @@ class Printer:
                 unit = copy.deepcopy(ams["ams"][0])
                 unit["id"] = str(unit_id)
                 unit["info"] = AMS_MODULE[kind][2]
-                if kind == "amsB":
-                    for key in ("zone_info", "dry_info", "humidity", "humidity_raw", "temp", "dry_time"):
+                if kind == "ams3p":
+                    # The AMS 3P reports ambient climate per zone (DevFilaSystem.h) and has no built-in heater;
+                    # optional drying comes from the HT drying module (`device.ht`).
+                    for key in ("dry_info", "humidity", "humidity_raw", "temp", "dry_time"):
                         unit.pop(key, None)
+                    unit["zone_info"] = [{
+                        "dry_setting": {"dry_duration": -1, "dry_filament": "", "dry_temperature": -1},
+                        "dry_sf_reason": [], "dry_time": 0,
+                        "humidity": "2", "humidity_raw": "38", "info": AMS_MODULE[kind][2],
+                        "temp": "25.4", "zone_dry_info": "0", "zone_id": 0, "zone_slots": list(range(7)),
+                    }]
                 elif kind == "ams3h":
                     # Humidity and temperature per drying zone only (h3c-sample.json), none for the whole unit.
                     for zone in unit.get("zone_info", []):
@@ -473,7 +508,7 @@ class Printer:
                         unit["humidity_raw"] = str(random.randint(18, 52))
                 slots = SLOTS.get(kind, 4)
                 unit["tray"] = [self.tray(template, slot, spool) if spool or kind not in RACK_AMS
-                                else {"id": str(slot), "print_status": 0, "state": 160}  # an empty AMS 3H slot
+                                else {"id": str(slot), "print_status": 0, "state": 160}  # an empty AMS 3H / AMS 3P slot
                                 for slot, spool in enumerate((unit_spools + [None] * slots)[:slots])]
                 units.append(unit)
                 for slot, spool in enumerate(unit_spools[:slots]):
@@ -491,7 +526,10 @@ class Printer:
             ams.update({"ams": [], "ams_exist_bits": "0", "tray_exist_bits": "0", "tray_now": "254" if self.active is not None else "255"})
             external = self.spools[0] if self.spools else None
         if self.own_sample:
-            return r  # the H3C's nine virtual slots (247-255), one per rack position, as sampled
+            if self.code == "N11" and isinstance(r.get("vir_slot"), list):
+                # P3C has seven rack positions: virtual slots 249-255 (255 - addr_id).
+                r["vir_slot"] = [v for v in r["vir_slot"] if int(v.get("id", 0)) >= 249]
+            return r  # rack virtual slots, one per rack position
         r.pop("vt_tray", None)
         r.pop("vir_slot", None)
         if legacy:
@@ -730,7 +768,7 @@ def dump(folder):
     seen = set()
     for i, spec in enumerate(PRINTERS):
         name, code = spec[0], spec[1]
-        # One per model, and one per other AMS a model comes with (N10-amsB.json).
+        # One per model, plus variants (e.g. N11-ht for the P3C with its HT drying module).
         key = f"{code}-{spec[9]}" if len(spec) > 9 else code
         if key in seen:
             continue

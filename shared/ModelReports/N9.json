@@ -30,7 +30,7 @@
        "nozzle_temp_min": "190",
        "remain": 48,
        "state": 11,
-       "tag_uid": "01DA5DE774180100",
+       "tag_uid": "E79FF557DFAC0100",
        "total_len": 330000,
        "tray_color": "FFFFFFFF",
        "tray_diameter": "1.75",
@@ -38,7 +38,7 @@
        "tray_info_idx": "GFA01",
        "tray_sub_brands": "PLA Matte",
        "tray_type": "PLA",
-       "tray_uuid": "A02856FCB80D441BAFD38B2BEDD99B93",
+       "tray_uuid": "B4864A7AF3CB4B5DB48060A51296A1B7",
        "tray_weight": "1000",
        "xcam_info": "D007D007E803E8030000803F"
       },
@@ -482,7 +482,7 @@
     "xcam_info": "D007D007E803E8030000803F"
    }
   ],
-  "wifi_signal": "-58dBm",
+  "wifi_signal": "-45dBm",
   "xcam": {
    "allow_skip_parts": false,
    "buildplate_marker_detector": true,

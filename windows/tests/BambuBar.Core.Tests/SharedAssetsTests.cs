@@ -5,12 +5,12 @@ namespace BambuBar.Core.Tests;
 /// <summary>The files Core reads from shared/ are where it expects them. P1 adds the tests that read their content.</summary>
 public class SharedAssetsTests
 {
-    /// <summary>One report per model (15) plus the H3C with the AMS-B, written by fleet.py --dump.</summary>
+    /// <summary>One report per model (16) plus the P3C with its HT drying module, written by fleet.py --dump.</summary>
     [Fact]
     public void ModelReportsHaveModelSerialAndPrint()
     {
         var files = Directory.GetFiles(Repo.Shared("ModelReports"), "*.json");
-        Assert.Equal(16, files.Length);
+        Assert.Equal(17, files.Length);
         foreach (var file in files)
         {
             using var json = JsonDocument.Parse(File.ReadAllBytes(file));

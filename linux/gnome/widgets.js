@@ -15,9 +15,9 @@ function label(text, style = '') {
     return l;
 }
 function column(style = '') { return new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, style_class: style}); }
-function spoolDots(spools) {
+function spoolDots(spools, limit = 5) {
     const row = new St.BoxLayout({style_class: 'bambu-widget-idle-spools'});
-    for (const spool of (spools ?? []).filter(s => !s.empty).slice(0, 5)) {
+    for (const spool of (spools ?? []).filter(s => !s.empty).slice(0, limit)) {
         const color = (spool.color ?? '').replace('#', '').slice(0, 6);
         row.add_child(new St.Widget({style_class: 'bambu-widget-idle-spool',
             style: `background-color: #${/^[0-9a-f]{6}$/i.test(color) ? color : '888888'};`}));
@@ -123,7 +123,7 @@ export class DesktopWidgets {
             if (detail.text) timing.add_child(detail);
             if (state.finish) timing.add_child(label((state.strings?.done || '{0}').replace('{0}', state.finish), 'bambu-widget-detail'));
             info.add_child(timing);
-            if (!model.active && model.live) info.add_child(spoolDots(state.spools));
+            if (!model.active && model.live) info.add_child(spoolDots(state.spools, 8));
             hero.add_child(info); content.add_child(hero);
             const temperatures = new St.BoxLayout({style_class: large ? 'bambu-widget-temps' : 'bambu-widget-temps compact'});
             for (const temp of state.temps ?? []) {
@@ -139,15 +139,17 @@ export class DesktopWidgets {
         if (large) {
             const ams = column('bambu-widget-ams');
             if (state.ams) ams.add_child(label([state.ams.title, state.ams.humidity].filter(Boolean).join(' · '), 'bambu-widget-detail'));
-            const spools = new St.BoxLayout({style_class: 'bambu-widget-spools'});
+            const compact = (state.spools?.length ?? 0) > 4;
+            const spools = new St.BoxLayout({style_class: compact ? 'bambu-widget-spools compact' : 'bambu-widget-spools'});
             for (const spool of state.spools ?? []) {
                 const item = column('bambu-widget-spool'); item.x_expand = true;
                 const rim = new St.Bin({style_class: 'bambu-widget-spool-rim', x_align: Clutter.ActorAlign.CENTER});
                 if (spool.active && model.active) rim.style = 'border-color: #21cc6b;';
-                const color = spool.color.replace('#', '').slice(0, 6);
-                const disc = new St.Bin({style_class: 'bambu-widget-spool-ring', style: `background-color: #${/^[0-9a-f]{6}$/i.test(color) ? color : '888888'};`});
-                disc.set_child(new St.Widget({style_class: 'bambu-widget-spool-hub', x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER})); rim.set_child(disc);
-                item.add_child(rim); item.add_child(label(spool.name || spool.label, 'bambu-widget-detail strong')); item.add_child(label(spool.amount, 'bambu-widget-detail')); spools.add_child(item);
+                const color = (spool.color ?? '').replace('#', '').slice(0, 6);
+                const disc = new St.Bin({style_class: spool.empty ? 'bambu-widget-spool-ring empty' : 'bambu-widget-spool-ring', style: spool.empty ? '' : `background-color: #${/^[0-9a-f]{6}$/i.test(color) ? color : '888888'};`});
+                if (!spool.empty) disc.set_child(new St.Widget({style_class: 'bambu-widget-spool-hub', x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER}));
+                rim.set_child(disc);
+                item.add_child(rim); item.add_child(label(spool.empty ? (spool.label || '') : (spool.name || spool.label), 'bambu-widget-detail strong')); item.add_child(label(spool.empty ? '—' : spool.amount, 'bambu-widget-detail')); spools.add_child(item);
             }
             ams.add_child(spools); content.add_child(ams);
             content.add_child(new St.Widget({y_expand: true}));

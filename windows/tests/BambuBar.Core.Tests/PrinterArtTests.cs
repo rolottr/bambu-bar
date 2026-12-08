@@ -42,6 +42,42 @@ public sealed class PrinterArtTests : IDisposable
         }
     }
 
+    /// <summary>The P3C loads all seven spool layers and draws back-to-front so front spools overlap back spools
+    /// cleanly while empty front slots leave back spools whole.</summary>
+    [Fact]
+    public void P3CSpoolsLoadAllSevenAndLayerBackToFront()
+    {
+        var six = PrinterArt.Compose(Printing(0.5, PrinterShape.P3C) with
+        {
+            Spools = ["FFFFFFFF", null, "0066FFFF", "FF2222FF", null, "FFCC00FF", null],
+        })!;
+        var seven = PrinterArt.Compose(Printing(0.5, PrinterShape.P3C) with
+        {
+            Spools = ["FFFFFFFF", null, "0066FFFF", "FF2222FF", null, "FFCC00FF", "22CC44FF"],
+        })!;
+        Assert.False(six.Pixels.AsSpan().SequenceEqual(seven.Pixels), "slot 7 (p3c-spool6.png) must composite");
+
+        // Slot 2 (back row, pure blue) behind slot 1 (front row, pure red): when slot 1 is loaded, red paints over blue.
+        var backOnly = PrinterArt.Compose(Printing(0.5, PrinterShape.P3C) with
+        {
+            Spools = [null, null, "0044FFFF", null, null, null, null],
+        })!;
+        var both = PrinterArt.Compose(Printing(0.5, PrinterShape.P3C) with
+        {
+            Spools = [null, "FF2200FF", "0044FFFF", null, null, null, null],
+        })!;
+        // Find a pixel in the overlap region (x 195..232, y 84..138) that was distinctly blue with slot 1 empty.
+        var overlapBlueToRed = 0;
+        for (var y = 84; y < 138; y++)
+        for (var x = 195; x < 232; x++)
+        {
+            var (r1, _, b1, _) = Pixel(backOnly, x, y);
+            var (r2, _, b2, _) = Pixel(both, x, y);
+            if (b1 > r1 + 40 && r2 > b2 + 40) overlapBlueToRed++;
+        }
+        Assert.True(overlapBlueToRed > 50, $"expected front spool 1 to paint over back spool 2 (pixels={overlapBlueToRed})");
+    }
+
     /// <summary>The part grows from the plate: a pixel near the top of the finished print is part-coloured only when
     /// the print is far enough along.</summary>
     [Fact]
@@ -125,6 +161,7 @@ public sealed class PrinterArtTests : IDisposable
         var first = PrinterArt.Compose(Printing(0.64, PrinterShape.Enclosed))!;
         // Interleave other shapes and dimmed/empty scenes to exercise pooled float[] reuse and eviction.
         _ = PrinterArt.Compose(new PrinterArt.Scene { Shape = PrinterShape.H3C, State = JobState.Idle, Dimmed = true })!;
+        _ = PrinterArt.Compose(new PrinterArt.Scene { Shape = PrinterShape.P3C, State = JobState.Printing, Progress = 0.5, Spools = ["F4F4F4FF", null, "1F79E5FF", "61C680FF", null, "FF6A13FF", "EAECEBFF"] })!;
         _ = PrinterArt.Compose(Printing(0.95, PrinterShape.BedSlinger) with { LightOn = false, Spools = [] })!;
         _ = PrinterArt.Compose(Printing(0.25, PrinterShape.Wide))!;
         var second = PrinterArt.Compose(Printing(0.64, PrinterShape.Enclosed))!;
@@ -167,6 +204,7 @@ public sealed class PrinterArtTests : IDisposable
         Save("a1-30", Printing(0.30, PrinterShape.BedSlinger) with { Filament = "DE4343FF", Spools = ["DE4343FF", "8671CBFF", null, "00AE42FF"] });
         Save("h2d-finished", Printing(1, PrinterShape.Wide) with { State = JobState.Finished, LightOn = false });
         Save("h3c-idle-empty", new PrinterArt.Scene { Shape = PrinterShape.H3C, State = JobState.Idle });
+        Save("p3c-50", Printing(0.50, PrinterShape.P3C) with { Spools = ["F4F4F4FF", null, "1F79E5FF", "61C680FF", null, "FF6A13FF", "EAECEBFF"] });
     }
 
     private static (int X, int Y) FindPartPixel(Rgba image, int top, int bottom)

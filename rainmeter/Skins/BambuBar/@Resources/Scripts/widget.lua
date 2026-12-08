@@ -928,19 +928,20 @@ function BB.viewLarge(m, ctx)
 				v:icon("AmsHumIcon", "drop", P + W - w - 13, y + (hu - 10) / 2, 10, SEC_HEX, SEC_A)
 			end
 			y = y + hu + 9
-			local n = min(4, #m.spools)
+			local n = min(9, #m.spools)
 			local colW = W / max(n, 1)
+			local d = n > 6 and 28 or (n > 4 and 32 or 36)
 			for i = 1, n do
 				local sp = m.spools[i]
 				local x = P + (i - 1) * colW
-				local o = BB.spoolOptions(sp, 36, m.active and sp.active)
+				local o = BB.spoolOptions(sp, d, m.active and sp.active)
 				o.ToolTipText = BB.esc(sp.tooltip or "")
-				v:shape("Spool" .. i, x + (colW - 36) / 2, y, o)
-				local my = y + 36 + 3
+				v:shape("Spool" .. i, x + (colW - d) / 2, y, o)
+				local my = y + d + 3
 				local mu = v:text("SpoolMat" .. i, "spoolMat", sp.name or "", x + colW / 2, my,
-					{ align = "Center", w = colW - 4 })
+					{ align = "Center", w = colW - 2 })
 				v:text("SpoolAmt" .. i, "spoolAmt", sp.amount or "", x + colW / 2, my + mu + 3,
-					{ align = "Center", w = colW - 4 })
+					{ align = "Center", w = colW - 2 })
 			end
 		end
 
@@ -998,8 +999,12 @@ for _, n in ipairs(BB.METERS.Medium) do
 end
 for _, n in ipairs({ "Tile1", "TileIcon1", "TileLabel1", "TileValue1", "TileTarget1", "Tile2", "TileIcon2",
 	"TileLabel2", "TileValue2", "TileTarget2", "Tile3", "TileIcon3", "TileLabel3", "TileValue3", "TileTarget3",
-	"AmsTitle", "AmsHumIcon", "AmsHum", "Spool1", "SpoolMat1", "SpoolAmt1", "Spool2", "SpoolMat2", "SpoolAmt2",
-	"Spool3", "SpoolMat3", "SpoolAmt3", "Spool4", "SpoolMat4", "SpoolAmt4", "FootIcon", "FootText", "FootRight",
+	"AmsTitle", "AmsHumIcon", "AmsHum",
+	"Spool1", "SpoolMat1", "SpoolAmt1", "Spool2", "SpoolMat2", "SpoolAmt2",
+	"Spool3", "SpoolMat3", "SpoolAmt3", "Spool4", "SpoolMat4", "SpoolAmt4",
+	"Spool5", "SpoolMat5", "SpoolAmt5", "Spool6", "SpoolMat6", "SpoolAmt6",
+	"Spool7", "SpoolMat7", "SpoolAmt7", "Spool8", "SpoolMat8", "SpoolAmt8",
+	"Spool9", "SpoolMat9", "SpoolAmt9", "FootIcon", "FootText", "FootRight",
 	"InfoBox", "InfoIcon", "InfoText" }) do
 	BB.METERS.Large[#BB.METERS.Large + 1] = n
 end

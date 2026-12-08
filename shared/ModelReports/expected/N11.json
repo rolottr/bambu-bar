@@ -4,10 +4,10 @@
   "ams" : [
     {
       "dryingMinutesLeft" : 0,
-      "humidity" : null,
-      "humidityLevel" : null,
+      "humidity" : 38,
+      "humidityLevel" : 4,
       "id" : 33,
-      "kind" : "amsB",
+      "kind" : "ams3p",
       "spools" : [
         {
           "brand" : "Bambu Lab",
@@ -148,71 +148,32 @@
           "weight" : 1000
         },
         {
-          "brand" : null,
-          "color" : "00000000",
-          "colorName" : null,
+          "brand" : "Bambu Lab",
+          "color" : "EAECEBFF",
+          "colorName" : "Silver",
           "colors" : [
-            "00000000"
+            "EAECEBFF"
           ],
-          "gramsLeft" : null,
+          "gramsLeft" : 350,
           "id" : 1062,
-          "isBambu" : false,
-          "isLoaded" : false,
+          "isBambu" : true,
+          "isLoaded" : true,
           "label" : "7",
-          "material" : "",
-          "name" : "",
-          "nozzleRange" : null,
-          "preset" : null,
-          "remain" : null,
+          "material" : "PLA",
+          "name" : "PLA Silk",
+          "nozzleRange" : [
+            190,
+            230
+          ],
+          "preset" : "GFA05",
+          "remain" : 35,
           "slot" : 6,
           "unit" : 33,
-          "weight" : null
-        },
-        {
-          "brand" : null,
-          "color" : "00000000",
-          "colorName" : null,
-          "colors" : [
-            "00000000"
-          ],
-          "gramsLeft" : null,
-          "id" : 1063,
-          "isBambu" : false,
-          "isLoaded" : false,
-          "label" : "8",
-          "material" : "",
-          "name" : "",
-          "nozzleRange" : null,
-          "preset" : null,
-          "remain" : null,
-          "slot" : 7,
-          "unit" : 33,
-          "weight" : null
-        },
-        {
-          "brand" : null,
-          "color" : "00000000",
-          "colorName" : null,
-          "colors" : [
-            "00000000"
-          ],
-          "gramsLeft" : null,
-          "id" : 1064,
-          "isBambu" : false,
-          "isLoaded" : false,
-          "label" : "9",
-          "material" : "",
-          "name" : "",
-          "nozzleRange" : null,
-          "preset" : null,
-          "remain" : null,
-          "slot" : 8,
-          "unit" : 33,
-          "weight" : null
+          "weight" : 1000
         }
       ],
-      "temperature" : null,
-      "title" : "AMS-B"
+      "temperature" : 25.399999999999999,
+      "title" : "AMS 3P"
     }
   ],
   "auxFan" : 30,
@@ -223,8 +184,8 @@
   "canceled" : false,
   "chamber" : 34,
   "chamberLightOn" : true,
-  "chamberTarget" : 0,
-  "circulationFan" : 35,
+  "chamberTarget" : null,
+  "circulationFan" : null,
   "controlsLocked" : false,
   "detailText" : "Layer 120 of 240",
   "doorOpen" : false,

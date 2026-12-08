@@ -213,7 +213,7 @@ ColumnLayout {
             }
         }
     }
-    Label { id: fanLine; Layout.fillWidth: true; visible: !!root.printer.fans && !root.filamentOnly && !(root.overview && root.printer.fanReadings); text: root.text(root.printer.fans); color: root.kit.muted; textFormat: Text.PlainText }
+    Label { id: fanLine; Layout.fillWidth: true; visible: !!root.printer.fans && !root.filamentOnly && !(root.overview && root.printer.fanReadings); text: root.text(root.printer.fans); color: root.kit.muted; wrapMode: Text.WordWrap; textFormat: Text.PlainText }
     Label {
         visible: root.overview && units.count > 0; text: root.t("Filament")
         font.bold: true; font.pixelSize: 16; color: root.kit.foreground
@@ -234,9 +234,10 @@ ColumnLayout {
                         Layout.fillWidth: true
                         Label { Layout.fillWidth: true; text: modelData.title; color: root.kit.foreground; font.bold: true; font.pixelSize: 16; textFormat: Text.PlainText }
                         Label {
-                            text: [modelData.humidity != null ? modelData.humidity + "% " + root.t("humidity") : "",
-                                   modelData.temperature != null ? modelData.temperature + "°" : ""].filter(Boolean).join("   ·   ")
-                            color: root.kit.muted
+                            Layout.maximumWidth: parent.width * 0.65
+                            text: modelData.climate || [modelData.humidity != null ? modelData.humidity + "% RH" : "",
+                                   modelData.temperature != null ? Math.round(modelData.temperature) + "°" : ""].filter(Boolean).join(" · ")
+                            color: root.kit.muted; elide: Text.ElideRight; textFormat: Text.PlainText
                         }
                     }
                     GridLayout {
@@ -302,7 +303,9 @@ ColumnLayout {
                         }
                     }
                     RowLayout {
-                        visible: !root.filamentOnly; Layout.fillWidth: true; spacing: 6
+                        id: spoolStrip
+                        readonly property bool compactSpools: (modelData.spools || []).length > 6
+                        visible: !root.filamentOnly; Layout.fillWidth: true; spacing: compactSpools ? 2 : 6
                         FontMetrics { id: spoolMetrics; font: root.kit.nativeFont }
                         Repeater {
                             model: root.filamentOnly ? [] : modelData.spools || []
@@ -314,23 +317,23 @@ ColumnLayout {
                                 spacing: 2
                                 Rectangle {
                                     Layout.alignment: Qt.AlignHCenter
-                                    implicitWidth: 27; implicitHeight: 27; radius: width / 2
+                                    implicitWidth: spoolStrip.compactSpools ? 22 : 27; implicitHeight: implicitWidth; radius: width / 2
                                     readonly property string hex: spool.modelData.color || ""
                                     color: spool.modelData.loaded === false ? "transparent" : !hex ? root.surface : /^[0-9a-fA-F]{6,8}$/.test(hex) ? "#" + hex.slice(0,6) : hex
                                     border.width: 1; border.color: root.kit.muted
-                                    Rectangle { visible: spool.modelData.loaded !== false; anchors.centerIn: parent; width: 10; height: width; radius: width/2; color: root.kit.background; border.color: root.kit.border }
+                                    Rectangle { visible: spool.modelData.loaded !== false; anchors.centerIn: parent; width: spoolStrip.compactSpools ? 8 : 10; height: width; radius: width/2; color: root.kit.background; border.color: root.kit.border }
                                     Rectangle { visible: !!spool.modelData.active; anchors.top: parent.top; anchors.right: parent.right; width: 8; height: width; radius: width/2; color: root.kit.accent; border.color: root.kit.background }
                                 }
                                 Label {
                                     Layout.fillWidth: true; Layout.preferredHeight: Math.ceil(spoolMetrics.height)
                                     horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; font.bold: true
-                                    text: [modelData.slot, modelData.name].filter(Boolean).join(" · ")
+                                    text: spool.modelData.loaded === false ? (modelData.label || modelData.slot || "") : [modelData.label || modelData.slot, modelData.name].filter(Boolean).join(" · ")
                                     color: spool.modelData.loaded === false ? root.kit.muted : root.kit.foreground; elide: Text.ElideRight; textFormat: Text.PlainText
                                 }
                                 Label {
                                     Layout.fillWidth: true; Layout.preferredHeight: Math.ceil(spoolMetrics.height)
                                     horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                                    text: root.text(modelData.remaining) || "—"; color: root.kit.muted
+                                    text: spool.modelData.loaded === false ? "—" : (root.text(modelData.remaining) || "—"); color: root.kit.muted
                                     elide: Text.ElideRight; textFormat: Text.PlainText
                                 }
                             }

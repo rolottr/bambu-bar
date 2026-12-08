@@ -70,7 +70,7 @@ public class GoldenStatusTests
         static string KindRaw(AmsKind k) => k switch
         {
             AmsKind.Ams => "ams", AmsKind.Lite => "lite", AmsKind.Pro2 => "pro2", AmsKind.Ht => "ht",
-            AmsKind.Ams3H => "ams3h", _ => "amsB",
+            AmsKind.Ams3H => "ams3h", _ => "ams3p",
         };
         return new JsonObject
         {

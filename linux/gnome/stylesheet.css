@@ -40,9 +40,13 @@
 .bambu-ams-heading { spacing: 6px; }
 .bambu-ams-title { font-size: 10px; font-weight: 700; color: inherit; }
 .bambu-spool-row { spacing: 6px; }
+.bambu-spool-row.compact { spacing: 2px; }
 .bambu-spool { spacing: 4px; }
 .bambu-spool-rim { padding: 4px; border: 2px solid #646464; border-radius: 20px; }
+.bambu-spool-row.compact .bambu-spool-rim { padding: 2px; }
 .bambu-spool-disc { width: 24px; height: 24px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.35); }
+.bambu-spool-row.compact .bambu-spool-disc { width: 18px; height: 18px; border-radius: 9px; }
+.bambu-spool-disc.empty { background-color: transparent; border: 1px dashed rgba(180,180,180,0.45); }
 .bambu-spool-hub { width: 6px; height: 6px; border-radius: 3px; background-color: rgba(0,0,0,0.5); }
 .bambu-spool-material { font-size: 10px; font-weight: 700; text-align: center; }
 .bambu-spool-amount { font-size: 10px; text-align: center; }
@@ -100,9 +104,13 @@
 .bambu-widget-temperature { font-size: 22px; font-weight: 700; color: inherit; }
 .bambu-widget-ams { spacing: 6px; padding: 2px 0; }
 .bambu-widget-spools { spacing: 8px; }
+.bambu-widget-spools.compact { spacing: 2px; }
 .bambu-widget-spool { spacing: 4px; text-align: center; }
 .bambu-widget-spool-rim { padding: 3px; border: 2px solid #68686c; border-radius: 20px; }
+.bambu-widget-spools.compact .bambu-widget-spool-rim { padding: 2px; }
 .bambu-widget-spool-ring { width: 24px; height: 24px; border: 1px solid rgba(255,255,255,.25); border-radius: 15px; }
+.bambu-widget-spools.compact .bambu-widget-spool-ring { width: 18px; height: 18px; border-radius: 9px; }
+.bambu-widget-spool-ring.empty { background-color: transparent; border: 1px dashed rgba(180,180,180,.45); }
 .bambu-widget-spool-hub { width: 6px; height: 6px; border-radius: 3px; background-color: rgba(0,0,0,.5); }
 .bambu-desktop-widget.small { padding: 12px; }
 .bambu-desktop-widget.small .bambu-widget-content { spacing: 4px; }

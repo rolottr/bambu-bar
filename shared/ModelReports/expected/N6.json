@@ -4,7 +4,7 @@
   "ams" : [
     {
       "dryingMinutesLeft" : 0,
-      "humidity" : 47,
+      "humidity" : 23,
       "humidityLevel" : 3,
       "id" : 0,
       "kind" : "pro2",
@@ -103,7 +103,7 @@
           "weight" : null
         }
       ],
-      "temperature" : 24,
+      "temperature" : 24.600000000000001,
       "title" : "AMS 2 Pro A"
     }
   ],
@@ -174,5 +174,5 @@
   "taskID" : "100008",
   "totalLayers" : 240,
   "updateAvailable" : false,
-  "wifiSignal" : -66
+  "wifiSignal" : -63
 }

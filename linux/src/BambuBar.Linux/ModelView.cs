@@ -25,6 +25,7 @@ internal sealed class ModelView : IDisposable
     private Matrix4x4[] _worlds = [];
     private Spool[] _spools = [];
     private float _partHeight;
+    private int _partCount = 32;
     private GL? _gl;
     private uint _program;
     private int _mvp, _world, _color, _metal, _rough, _lamp;
@@ -129,7 +130,8 @@ internal sealed class ModelView : IDisposable
         }
         _ordered = _draws.OrderBy(d => d.Glass).ToArray();
         _nodes = model.SceneNodes().ToArray(); _worlds = new Matrix4x4[model.Nodes.Count];
-        if (model.Find("Part_00") is { } first && model.Find("Part_63") is { } last && model.Bounds(first.Index) is { } bottom && model.Bounds(last.Index) is { } top)
+        _partCount = _draws.Where(d => d.Part >= 0).Select(d => d.Part + 1).DefaultIfEmpty(32).Max();
+        if (model.Find("Part_00") is { } first && model.Find($"Part_{_partCount - 1:00}") is { } last && model.Bounds(first.Index) is { } bottom && model.Bounds(last.Index) is { } top)
             _partHeight = top.Max.Y - bottom.Min.Y;
     }
     private unsafe void Render()
@@ -164,7 +166,7 @@ internal sealed class ModelView : IDisposable
         var spools = _spools;
         foreach (var draw in _ordered)
         {
-            if (draw.Part >= 0 && draw.Part >= Math.Ceiling(shown * 64 - 1e-9)) continue;
+            if (draw.Part >= 0 && draw.Part >= Math.Ceiling(shown * _partCount - 1e-9)) continue;
             if (draw.Spool >= 0 && (draw.Spool >= spools.Length || !spools[draw.Spool].IsLoaded)) continue;
             var color = draw.Material?.BaseColor ?? new Vector4(.4f, .4f, .4f, 1);
             if (draw.Part >= 0) color = Color(s?.ActiveSpool?.Color) ?? new(.13f, .8f, .42f, 1);

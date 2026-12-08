@@ -5,7 +5,7 @@ import Network
 
 /// How a printer serves its camera on the LAN.
 enum CameraTransport: Equatable {
-    /// RTSP over TLS on port 322 with H.264/H.265 video (X1, H2, P2S, X2D). Needs "LAN Only Liveview" on.
+    /// RTSP over TLS on port 322 with H.264/H.265 video (X1, H2, P2S, P3C, H3C, X2D). Needs "LAN Only Liveview" on.
     case rtsps
     /// A proprietary TLS stream of JPEG frames on port 6000 (P1, A1).
     case jpeg

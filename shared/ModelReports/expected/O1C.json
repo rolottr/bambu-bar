@@ -4,8 +4,8 @@
   "ams" : [
     {
       "dryingMinutesLeft" : 0,
-      "humidity" : 41,
-      "humidityLevel" : 3,
+      "humidity" : 18,
+      "humidityLevel" : 5,
       "id" : 0,
       "kind" : "pro2",
       "spools" : [
@@ -106,13 +106,13 @@
           "weight" : 1000
         }
       ],
-      "temperature" : 26.300000000000001,
+      "temperature" : 24.5,
       "title" : "AMS 2 Pro A"
     },
     {
       "dryingMinutesLeft" : 0,
-      "humidity" : 36,
-      "humidityLevel" : 5,
+      "humidity" : 51,
+      "humidityLevel" : 2,
       "id" : 1,
       "kind" : "pro2",
       "spools" : [
@@ -210,13 +210,13 @@
           "weight" : 1000
         }
       ],
-      "temperature" : 28.5,
+      "temperature" : 28.600000000000001,
       "title" : "AMS 2 Pro B"
     },
     {
       "dryingMinutesLeft" : 0,
-      "humidity" : 38,
-      "humidityLevel" : 5,
+      "humidity" : 20,
+      "humidityLevel" : 4,
       "id" : 2,
       "kind" : "pro2",
       "spools" : [
@@ -317,12 +317,12 @@
           "weight" : 1000
         }
       ],
-      "temperature" : 29.199999999999999,
+      "temperature" : 26.600000000000001,
       "title" : "AMS 2 Pro C"
     },
     {
       "dryingMinutesLeft" : 0,
-      "humidity" : 51,
+      "humidity" : 26,
       "humidityLevel" : 2,
       "id" : 3,
       "kind" : "pro2",
@@ -424,13 +424,13 @@
           "weight" : 1000
         }
       ],
-      "temperature" : 29.300000000000001,
+      "temperature" : 28,
       "title" : "AMS 2 Pro D"
     },
     {
       "dryingMinutesLeft" : 0,
-      "humidity" : 19,
-      "humidityLevel" : 2,
+      "humidity" : 33,
+      "humidityLevel" : 5,
       "id" : 128,
       "kind" : "ht",
       "spools" : [
@@ -459,13 +459,13 @@
           "weight" : null
         }
       ],
-      "temperature" : 26,
+      "temperature" : 25.399999999999999,
       "title" : "AMS HT 1"
     },
     {
       "dryingMinutesLeft" : 0,
-      "humidity" : 28,
-      "humidityLevel" : 5,
+      "humidity" : 21,
+      "humidityLevel" : 3,
       "id" : 129,
       "kind" : "ht",
       "spools" : [
@@ -494,13 +494,13 @@
           "weight" : 1000
         }
       ],
-      "temperature" : 24.100000000000001,
+      "temperature" : 29,
       "title" : "AMS HT 2"
     },
     {
       "dryingMinutesLeft" : 0,
-      "humidity" : 38,
-      "humidityLevel" : 2,
+      "humidity" : 45,
+      "humidityLevel" : 4,
       "id" : 130,
       "kind" : "ht",
       "spools" : [
@@ -529,13 +529,13 @@
           "weight" : 1000
         }
       ],
-      "temperature" : 25.699999999999999,
+      "temperature" : 29.800000000000001,
       "title" : "AMS HT 3"
     },
     {
       "dryingMinutesLeft" : 0,
-      "humidity" : 42,
-      "humidityLevel" : 4,
+      "humidity" : 39,
+      "humidityLevel" : 3,
       "id" : 131,
       "kind" : "ht",
       "spools" : [
@@ -564,12 +564,12 @@
           "weight" : 1000
         }
       ],
-      "temperature" : 30.899999999999999,
+      "temperature" : 26.300000000000001,
       "title" : "AMS HT 4"
     },
     {
       "dryingMinutesLeft" : 0,
-      "humidity" : 26,
+      "humidity" : 48,
       "humidityLevel" : 3,
       "id" : 132,
       "kind" : "ht",
@@ -599,13 +599,13 @@
           "weight" : 1000
         }
       ],
-      "temperature" : 24.699999999999999,
+      "temperature" : 25.600000000000001,
       "title" : "AMS HT 5"
     },
     {
       "dryingMinutesLeft" : 0,
-      "humidity" : 32,
-      "humidityLevel" : 2,
+      "humidity" : 18,
+      "humidityLevel" : 5,
       "id" : 133,
       "kind" : "ht",
       "spools" : [
@@ -634,13 +634,13 @@
           "weight" : 1000
         }
       ],
-      "temperature" : 29.5,
+      "temperature" : 29.399999999999999,
       "title" : "AMS HT 6"
     },
     {
       "dryingMinutesLeft" : 0,
-      "humidity" : 24,
-      "humidityLevel" : 3,
+      "humidity" : 38,
+      "humidityLevel" : 5,
       "id" : 134,
       "kind" : "ht",
       "spools" : [
@@ -669,13 +669,13 @@
           "weight" : 1000
         }
       ],
-      "temperature" : 30.699999999999999,
+      "temperature" : 26.600000000000001,
       "title" : "AMS HT 7"
     },
     {
       "dryingMinutesLeft" : 0,
-      "humidity" : 38,
-      "humidityLevel" : 2,
+      "humidity" : 37,
+      "humidityLevel" : 4,
       "id" : 135,
       "kind" : "ht",
       "spools" : [
@@ -701,7 +701,7 @@
           "weight" : null
         }
       ],
-      "temperature" : 30.399999999999999,
+      "temperature" : 24.100000000000001,
       "title" : "AMS HT 8"
     }
   ],
@@ -772,5 +772,5 @@
   "taskID" : "100010",
   "totalLayers" : 240,
   "updateAvailable" : false,
-  "wifiSignal" : -61
+  "wifiSignal" : -62
 }

@@ -94,8 +94,9 @@ final class HMSWikiTests: XCTestCase {
         // Print error 0500_C011 has text on the P1 series and none elsewhere.
         XCTAssertEqual(catalog.errorText("0500C011", model: "00M"), "")
         XCTAssertEqual(catalog.errorText("0500C011", model: "01S")?.isEmpty, false)
-        // H3C codes come from its own catalogue.
+        // H3C and P3C codes come from their own catalogues.
         XCTAssertEqual(catalog.hmsText("1A00080000010051", model: "32X")?.isEmpty, false)
+        XCTAssertTrue(catalog.hmsText("0300020000010001", model: "331")?.contains("Nozzle 1") == true)
         var doc = ReportDocument()
         _ = doc.apply(["print": ["gcode_state": "RUNNING", "print_error": 0x0500_C011] as [String: Any]])
         XCTAssertEqual(ReportParser.status(from: doc, hms: catalog, serial: "01S00A000000000").issues.map(\.id), ["0500_C011"])

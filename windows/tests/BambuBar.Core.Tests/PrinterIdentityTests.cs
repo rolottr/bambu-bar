@@ -112,6 +112,22 @@ public class PrinterIdentityTests
     }
 
     [Fact]
+    public void P3CHasItsOwnShapeAndSpecs()
+    {
+        Assert.Equal(PrinterShape.P3C, PrinterShapes.FromModel("P3C"));
+        Assert.Equal(PrinterShape.P3C, PrinterShapes.FromModel("N11"));
+        Assert.Equal(PrinterShape.P3C, PrinterShapes.FromModel("N11-V2"));
+        Assert.Equal("p3c", PrinterShape.P3C.AssetName());
+        Assert.False(PrinterShape.P3C.IsWide());
+        var model = Assert.IsType<PrinterModel>(PrinterModel.Find("N11-V2", "33100A000000001"));
+        Assert.Equal("P3C", model.Name);
+        Assert.Equal(StorageMedia.UsbDrive, model.Storage);
+        Assert.Equal((256, 256, 260), model.BuildVolume);
+        Assert.Null(model.ChamberHeaterMax);
+        Assert.Equal(BambuBar.Core.Camera.CameraTransport.Rtsps, BambuBar.Core.Camera.CameraTransports.ForModel(model.Name));
+    }
+
+    [Fact]
     public void PlaceholderName()
     {
         Assert.Equal("P2S 495", PrinterConfig.PlaceholderName("22EF00000000495", "N7"));

@@ -143,7 +143,7 @@ internal sealed class DesktopPanel : IDesktopPanel, IDisposable
                 issueId = status?.MostSevereIssue?.Id ?? "",
                 issueSeverity = (int?)status?.MostSevereIssue?.Severity,
                 issueWiki = status?.MostSevereIssue?.WikiUrl?.ToString() ?? "",
-                ams = !main && !_settings.Get(AppSettings.Keys.PanelFilament, true) ? [] : status?.Ams.Select(a => new { title = a.Title, humidity = a.Humidity, temperature = a.Temperature, spools = a.Spools.Select(sp => SpoolState(sp, status.State.IsActive() && status.ActiveSpoolId == sp.Id)).ToArray() }).ToArray(),
+                ams = !main && !_settings.Get(AppSettings.Keys.PanelFilament, true) ? [] : status?.Ams.Select(a => new { title = a.Title, humidity = a.Humidity, humidityLevel = a.HumidityLevel, temperature = a.Temperature, dryingMinutesLeft = a.DryingMinutesLeft, climate = AmsClimate(a), spools = a.Spools.Select(sp => SpoolState(sp, status.State.IsActive() && status.ActiveSpoolId == sp.Id)).ToArray() }).ToArray(),
                 external = (main || _settings.Get(AppSettings.Keys.PanelFilament, true)) && status?.ExternalSpool is { IsLoaded: true } ext ? SpoolState(ext, status.State.IsActive() && status.ActiveSpoolId == ext.Id) : null,
                 art = _artSerial == session.Id ? _art : "",
                 temperatures = !main && !_settings.Get(AppSettings.Keys.PanelTemperatures, true) ? [] : new[]
@@ -213,11 +213,24 @@ internal sealed class DesktopPanel : IDesktopPanel, IDisposable
             finally { _widgetRendering.Remove(id); if (!_disposed) Queue(); }
         }
     }
-    private static IEnumerable<(string Name, int? Value)> FanReadings(PrinterStatus? s) => new (string Name, int? Value)[]
-    { ("Part", s?.PartFan), ("Aux", s?.AuxFan), ("Chamber", s?.ExhaustFan), ("Hotend", s?.HeatbreakFan) }
-        .Where(f => f.Value is not null);
+    private static IEnumerable<(string Name, int? Value)> FanReadings(PrinterStatus? s)
+    {
+        if (s is null) yield break;
+        if (s.PartFan is not null) yield return ("Part", s.PartFan);
+        if (s.AuxFan is not null) yield return (s.LeftAuxFan is null ? "Aux" : "Aux R", s.AuxFan);
+        if (s.LeftAuxFan is not null) yield return ("Aux L", s.LeftAuxFan);
+        if (s.ExhaustFan is not null) yield return (s.CirculationFan is null ? "Chamber" : "Exhaust", s.ExhaustFan);
+        if (s.CirculationFan is not null) yield return ("Chamber", s.CirculationFan);
+        if (s.HeatbreakFan is not null && (s.AuxFan is null || s.ExhaustFan is null)) yield return ("Hotend", s.HeatbreakFan);
+    }
     internal static string FanText(PrinterStatus? s) => string.Join(" · ", FanReadings(s).Select(f => $"{Loc.T(f.Name)} {f.Value}%"));
-    private static object SpoolState(Spool s, bool active) => new { active, slot = s.SlotName, name = s.Material, color = s.Color, remaining = s.AmountText, loaded = s.IsLoaded, detail = s.DisplayName + " · " + s.RemainDetail, title = s.DisplayName, brand = s.Brand, colorName = s.ColorName, percent = s.Remain, weight = s.Weight, remainingDetail = s.RemainDetail };
+    internal static string AmsClimate(AmsUnit unit) => string.Join(" · ", new[]
+    {
+        unit.DryingMinutesLeft > 0 ? Loc.F("Drying · %@ left", Format.Duration(unit.DryingMinutesLeft)) : null,
+        unit.Humidity is { } h ? Loc.F("%lld%% humidity", h) : unit.HumidityLevel is { } level ? Loc.F("Humidity %lld of 5", level) : null,
+        unit.Temperature is { } t ? $"{t:0}°" : null,
+    }.OfType<string>());
+    private static object SpoolState(Spool s, bool active) => new { active, slot = s.SlotName, label = s.Label, name = s.Material, color = s.Color, remaining = s.AmountText, loaded = s.IsLoaded, detail = s.DisplayName + " · " + s.RemainDetail, title = s.DisplayName, brand = s.Brand, colorName = s.ColorName, percent = s.Remain, weight = s.Weight, remainingDetail = s.RemainDetail };
     private static string TemperatureText(Temperature? temperature) => temperature is { } t ? t.Target > 0 && !t.IsAtTarget ? $"{t.Current:0}° → {t.Target:0}°" : $"{t.Current:0}°" : "—";
     private async void RenderArt(PrinterSession session)
     {

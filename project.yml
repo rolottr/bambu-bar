@@ -25,7 +25,7 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "3.1.3"
+    MARKETING_VERSION: "3.2.0"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: PCZ6F8Q9DZ
     APP_GROUP: "$(DEVELOPMENT_TEAM).dev.rolottr.BambuBar"
@@ -71,6 +71,7 @@ targetTemplates:
         buildPhase: resources
         excludes:
           - "*.glb" # the Windows app's 3D models
+          - "qt-models.tar.gz" # the Linux app's Qt Quick 3D models
       - path: Resources/Assets.xcassets
       - path: Resources/PrivacyInfo.xcprivacy
         buildPhase: resources
@@ -117,6 +118,7 @@ targets:
         excludes:
           - "*.usdz"
           - "*.glb"
+          - "qt-models.tar.gz"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.rolottr.BambuBar.Widget

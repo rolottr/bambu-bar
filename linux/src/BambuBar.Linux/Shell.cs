@@ -176,7 +176,7 @@ internal sealed partial class Shell : IDisposable
         catch (Exception) { /* Launcher and optional SNI remain usable when a portal is absent. */ }
     }
     private async Task StartTray() { try { await TrayPlacement.ReadCoordinateMode(); await _tray!.Start(); } catch (Exception) { Console.Error.WriteLine("Tray host unavailable; launcher remains available."); } }
-    private string Schema => _store.Current is { } s ? $"{s.Id}:{s.Status?.SecondNozzle is not null}:{s.Status?.Chamber is not null}:{s.Status?.DoorOpen is not null}:{s.Status?.NozzleDiameter is not null}:" + string.Join(',', s.Status?.AllSpools.Select(p => p.Id) ?? []) : "";
+    private string Schema => _store.Current is { } s ? $"{s.Id}:{s.Config.Model?.Code}:{s.Status?.SecondNozzle is not null}:{s.Status?.Chamber is not null}:{s.Status?.DoorOpen is not null}:{s.Status?.ChamberLightOn is not null}:{s.Status?.NozzleDiameter is not null}:{s.Status?.AuxFan is not null}:{s.Status?.LeftAuxFan is not null}:{s.Status?.ExhaustFan is not null}:{s.Status?.CirculationFan is not null}:{s.Status?.HeatbreakFan is not null}:" + string.Join(',', s.Status?.AllSpools.Select(p => p.Id) ?? []) : "";
     private string _panelSchema = "";
     private void Changed(object? sender, PropertyChangedEventArgs e)
     {

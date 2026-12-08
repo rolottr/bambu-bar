@@ -371,7 +371,7 @@ internal sealed class FanSection : PanelSection
         || s.CirculationFan is not null || s.HeatbreakFan is not null;
 
     /// <summary>Part cooling, then the aux and chamber fans where the model has them, and the hotend fan when one of
-    /// those is missing; the H3C's two aux fans and chamber fan named as Bambu Studio does.</summary>
+    /// those is missing; the H3C and P3C's two aux fans and chamber fan named as Bambu Studio does.</summary>
     public static List<(string Title, int? Value)> Readings(PrinterStatus s)
     {
         var fans = new List<(string, int?)> { (Loc.T("Part"), s.PartFan) };
@@ -392,8 +392,8 @@ internal sealed class FanSection : PanelSection
         _key = key;
         _grid.Children.Clear();
         _grid.ColumnDefinitions.Clear();
-        // Five fans (the H3C) leave too little room for a name and its speed side by side: the speed goes below.
-        var stacked = fans.Count > 4;
+        // Four or more fans (P3C, H3C) leave too little room for a name and its speed side by side: the speed goes below.
+        var stacked = fans.Count > 3;
         _grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var icon = Icons.Draw(Icons.Vector.Fan, 12, (s.PartFan ?? 0) > 0 ? Palette.Brush(Palette.Chamber) : Ctx.Brush(ThemeKeys.TextSecondary));
         icon.Margin = new Thickness(0, 0, stacked ? 10 : 12, 0);
@@ -493,13 +493,14 @@ internal sealed class FilamentSection : PanelSection
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
                 row.Children.Add(Ui.At(e, columns++));
             }
-            foreach (var spool in unit.Spools) Add(Column(spool, spool.Id == activeId), new GridLength(1, GridUnitType.Star));
+            var swatchSize = unit.Spools.Count > 6 ? 30 : Metrics.Swatch;
+            foreach (var spool in unit.Spools) Add(Column(spool, spool.Id == activeId, swatchSize), new GridLength(1, GridUnitType.Star));
             if (unit == s.Ams[^1] && ext is not null)
             {
                 var divider = new Border { Width = 1, Height = 40, Margin = new Thickness(4, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
                 divider.SetResourceReference(Border.BackgroundProperty, ThemeKeys.Divider);
                 Add(divider, GridLength.Auto);
-                Add(Column(ext, ext.Id == activeId), new GridLength(1, GridUnitType.Star));
+                Add(Column(ext, ext.Id == activeId, swatchSize), new GridLength(1, GridUnitType.Star));
             }
             var block = new Stack { Spacing = 8, Children = { Ui.SectionLabel(unit.Title, Climate(unit)), row } };
             if (unit.Spools.Any(sp => sp.Id == activeId)) _activeUnit = block;
@@ -524,10 +525,10 @@ internal sealed class FilamentSection : PanelSection
         return parts.Count == 0 ? null : string.Join(" · ", parts);
     }
 
-    private FrameworkElement Column(Spool spool, bool active)
+    private FrameworkElement Column(Spool spool, bool active, double swatchSize = Metrics.Swatch)
     {
-        var swatch = new Grid { Width = Metrics.Swatch, Height = Metrics.Swatch, HorizontalAlignment = HorizontalAlignment.Center };
-        swatch.Children.Add(new SpoolSwatch(spool, active, Metrics.Swatch));
+        var swatch = new Grid { Width = swatchSize, Height = swatchSize, HorizontalAlignment = HorizontalAlignment.Center };
+        swatch.Children.Add(new SpoolSwatch(spool, active, swatchSize));
         if (active)
         {
             var dot = new Ellipse

@@ -20,9 +20,9 @@ internal static class Simulators
         Environment.GetEnvironmentVariable("BAMBUBAR_FLEET_SETTINGS")
         ?? Path.Combine(RepoRoot, "shared", "scripts", "integration", "out", "BambuStudio.conf");
 
-    public const int FleetSize = 17;
+    public const int FleetSize = 18;
     /// <summary>Listed in the settings, never answers: a printer that's switched off.</summary>
-    public const string SwitchedOffPrinter = "01PF00000000017";
+    public const string SwitchedOffPrinter = "01PF00000000018";
     /// <summary>Where the fleet sends its announcements (compose.yaml).</summary>
     public const int AnnouncementPort = 2122;
 }

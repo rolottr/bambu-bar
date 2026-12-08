@@ -460,16 +460,17 @@ public sealed class WidgetCard : FrameworkElement
                 Icon(dc, "drop", P + W - w - 13, y + (hu - 10) / 2, 10, SecondaryIcon, SecondaryAlpha);
             }
             y += hu + 9;
-            var spools = m.S.Spools.Take(4).ToList();
+            var spools = m.S.Spools.Take(9).ToList();
             var colW = W / Math.Max(1, spools.Count);
+            var d = spools.Count > 6 ? 28.0 : spools.Count > 4 ? 32.0 : 36.0;
             for (var i = 0; i < spools.Count; i++)
             {
                 var sp = spools[i];
                 var x = P + i * colW;
-                Spool(dc, x + (colW - 36) / 2, y, 36, sp, active: m.Active && sp.Active);
-                var my = y + 36 + 3;
-                var mu = Text(dc, sp.Name, St.SpoolMat, x + colW / 2, my, new() { Align = TextAlignment.Center, W = colW - 4 }).Used;
-                Text(dc, sp.Amount, St.SpoolAmt, x + colW / 2, my + mu + 3, new() { Align = TextAlignment.Center, W = colW - 4 });
+                Spool(dc, x + (colW - d) / 2, y, d, sp, active: m.Active && sp.Active);
+                var my = y + d + 3;
+                var mu = Text(dc, sp.Name, St.SpoolMat, x + colW / 2, my, new() { Align = TextAlignment.Center, W = colW - 2 }).Used;
+                Text(dc, sp.Amount, St.SpoolAmt, x + colW / 2, my + mu + 3, new() { Align = TextAlignment.Center, W = colW - 2 });
             }
         }
 

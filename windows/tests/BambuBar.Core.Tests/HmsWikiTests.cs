@@ -116,8 +116,9 @@ public class HmsWikiTests
         // Print error 0500_C011 has text on the P1 series and none elsewhere.
         Assert.Equal("", catalog.ErrorText("0500C011", "00M"));
         Assert.False(string.IsNullOrEmpty(catalog.ErrorText("0500C011", "01S")));
-        // H3C codes come from its own catalogue.
+        // H3C and P3C codes come from their own catalogues.
         Assert.False(string.IsNullOrEmpty(catalog.HmsText("1A00080000010051", "32X")));
+        Assert.Contains("Nozzle 1", catalog.HmsText("0300020000010001", "331"));
         var doc = new ReportDocument();
         doc.Apply(new Dictionary<string, object?>
         {
