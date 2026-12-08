@@ -1,7 +1,7 @@
 """Bambu Bar's printer models, built in Blender.
 
 Run headless from the repository root:
-    Blender -b --factory-startup -P artwork/generate_printers.py -- [enclosed wide openFrame bedSlinger mini]
+    Blender -b --factory-startup -P artwork/generate_printers.py -- [enclosed wide h3c p3c openFrame bedSlinger mini]
 or inside a running Blender (the MCP add-on) with `exec` and `ARGS = [...]` set beforehand.
 
 All geometry and materials are authored here; no product photographs, CAD or logos are used. The shapes are
@@ -10,6 +10,9 @@ visual approximations of Bambu Lab's printer families at their published outer d
     wide        H2 family                  492 x 514 x 626 mm (body ~ 550 tall), AMS 2 Pro on top
     h3c         H3C                        493 x 571 x 587 mm body, nine-tool rack, the AMS 3H built into a hood on
                                            top (about 1 m tall in all), nine spools side by side under a clear lid
+    p3c         P3C                        413 x 538 x 540 mm charcoal body, seven-tool rack, the AMS 3P built into a
+                                           405 x 505 mm hood on top (935 mm tall in all), seven spools in two staggered
+                                           rows under a domed smoked lid
     openFrame   P1P                        386 x 389 x 458 mm, AMS on top
     bedSlinger  A1, A2L                    385 x 410 x 445 mm, AMS Lite on top
     mini        A1 mini                    312 x 296 x 365 mm, AMS Lite on top
@@ -23,7 +26,8 @@ For every shape it writes, under shared/Printers:
     <shape>-body.png        everything but the print and spools, chamber light on
     <shape>-dark.png        the same with the chamber light off
     <shape>-part.png        the finished print in white, cut out by whatever stands in front of it
-    <shape>-spool<i>.png    spool i in white (tinted by the app): four, or nine for the H3C's AMS 3H
+    <shape>-spool<i>.png    spool i in white (tinted by the app): four, seven for the P3C's AMS 3P or nine for the
+                            H3C's AMS 3H
     <shape>-sheen.png       reflections on the door glass, drawn over the print
     <shape>.json            where the print sits in the frame, for revealing it with progress
 """
@@ -229,6 +233,66 @@ class Kit:
                 bm.faces.new((a[i], a[j], b[j], b[i]))
         bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
         return self.mesh_from_bm(name, bm, mat, (0, 0, 0), parent, smooth=True)
+
+    def bezier_tube(self, name, ctrl, r, mat, parent=None, steps=28, segments=10):
+        """A thin tube along a cubic Bézier through four control points (feed tubes that also fan sideways)."""
+        p0, p1, p2, p3 = (Vector(c) for c in ctrl)
+        bm = bmesh.new()
+        rings = []
+        for k in range(steps + 1):
+            t = k / steps
+            u = 1 - t
+            p = u ** 3 * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t ** 3 * p3
+            d = 3 * u * u * (p1 - p0) + 6 * u * t * (p2 - p1) + 3 * t * t * (p3 - p2)
+            d.normalize()
+            n1 = d.cross(Vector((1, 0, 0)))
+            if n1.length < 1e-4:
+                n1 = d.cross(Vector((0, 1, 0)))
+            n1.normalize()
+            n2 = d.cross(n1).normalized()
+            rings.append([bm.verts.new(p + r * (math.cos(2 * math.pi * i / segments) * n1 +
+                                                math.sin(2 * math.pi * i / segments) * n2)) for i in range(segments)])
+        for a, b in zip(rings, rings[1:]):
+            for i in range(segments):
+                j = (i + 1) % segments
+                bm.faces.new((a[i], a[j], b[j], b[i]))
+        bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+        return self.mesh_from_bm(name, bm, mat, (0, 0, 0), parent, smooth=True)
+
+    def profile_shell(self, name, profile, width, mat, parent=None):
+        """A side profile [(y, z)] swept across X (width), closed at the sides and open along its last edge (the
+        bottom), for curved lids. Bevel and solidify it afterwards for rounded ends and a hollow shell."""
+        bm = bmesh.new()
+        left = [bm.verts.new((-width / 2, y, z)) for y, z in profile]
+        right = [bm.verts.new((width / 2, y, z)) for y, z in profile]
+        for i in range(len(profile) - 1):
+            bm.faces.new((left[i], left[i + 1], right[i + 1], right[i]))
+        bm.faces.new(list(reversed(left)))
+        bm.faces.new(right)
+        bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+        return self.mesh_from_bm(name, bm, mat, (0, 0, 0), parent)
+
+    def rounded_ring(self, name, w, d, rad, thick, z0, z1, mat, loc=(0, 0, 0), parent=None, steps=8):
+        """A band around a rounded rectangle (outer w x d, corner radius rad, wall thick) from z0 to z1."""
+        def outline(hw, hd, r):
+            pts = []
+            for cx, cy, a0 in ((hw - r, hd - r, 0), (-hw + r, hd - r, 90), (-hw + r, -hd + r, 180), (hw - r, -hd + r, 270)):
+                for k in range(steps + 1):
+                    a = math.radians(a0 + 90 * k / steps)
+                    pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+            return pts
+        outer = outline(w / 2, d / 2, rad)
+        inner = outline(w / 2 - thick, d / 2 - thick, max(rad - thick, .002))
+        bm = bmesh.new()
+        loops = [[bm.verts.new((x, y, z)) for x, y in pts] for pts, z in
+                 ((outer, z0), (outer, z1), (inner, z1), (inner, z0))]
+        n = len(outer)
+        for a, b in ((0, 1), (1, 2), (2, 3), (3, 0)):
+            for i in range(n):
+                j = (i + 1) % n
+                bm.faces.new((loops[a][i], loops[a][j], loops[b][j], loops[b][i]))
+        bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+        return self.mesh_from_bm(name, bm, mat, loc, parent)
 
     def lathe_slice(self, name, profile, z0, z1, mat, parent, segments=56):
         """One closed band of a lathed solid between heights z0 and z1 (profile: [(z, r)])."""
@@ -437,13 +501,84 @@ def ams_3h(kit, m, base_z, W, D):
     return root
 
 
+def ams_3p(kit, m, base_z, W, D, docks):
+    """The P3C's AMS 3P, built into a black hood on the printer: a recessed neck with a smoked window over seven feed
+    tubes fanning down to the docked tools, then a domed smoked lid that rolls over at the front, on an opaque band
+    with a latch. Seven spools in two staggered rows, axles left to right: four at the back on a raised step (0, 2, 4,
+    6), three in front of the gaps (1, 3, 5). The hood is part of the printer; only the spools sit under `AMS`."""
+    hood = kit.empty('Hood', (0, 0, base_z))
+    neck_h, band_h, top = .16, .065, .395
+    yf, yb = -D / 2, D / 2
+    # Neck, set back under the lid's front overhang.
+    recess = .03
+    nw, nd = W - .02, D - recess - .01
+    ny = (recess - .01) / 2
+    neck = kit.box('HoodNeck', (nw, nd, neck_h + .02), (0, ny, neck_h / 2 - .01), m['frame'], bevel=.012, parent=hood)
+    kit.cut(neck, (nw - .03, nd, neck_h - .04), (0, ny - .012, base_z + neck_h / 2 + .005), bevel=.006)
+    window = kit.box('HoodWindow', (nw - .02, .004, neck_h - .03), (0, ny - nd / 2 - .001, neck_h / 2 + .005), m['smoke'],
+                     bevel=.006, parent=hood)
+    kit.glass.append(window)
+    # Feed tubes: bunched under the spools, fanning out and forward to each docked tool below.
+    for i, x in enumerate(docks):
+        kit.bezier_tube('FeedTube_%d' % i, ((x * .3, ny + .05, neck_h + .004), (x * .3, ny - .03, neck_h * .55),
+                                            (x, yf + .055, neck_h * .5), (x, yf + .055, .01)), .0026, m['tube'], hood)
+    # The lid: a smoked shell, rounded hard over at the front and gently at the back, open underneath.
+    z_sh, a = .27, .17
+    c, z_bs = .09, top - .085
+    f, b = yf + .002, yb - .002
+    profile = [(f, neck_h), (f, z_sh)]
+    for k in range(1, 17):
+        t = math.radians(180 - 90 * k / 16)
+        profile.append((f + a + a * math.cos(t), z_sh + (top - z_sh) * math.sin(t)))
+    for k in range(1, 11):
+        t = math.radians(90 - 90 * k / 10)
+        profile.append((b - c + c * math.cos(t), z_bs + (top - z_bs) * math.sin(t)))
+    profile.append((b, neck_h))
+    lid = kit.profile_shell('HoodLid', profile, W - .004, m['smoke'], hood)
+    kit.bevel(lid, .035, 8)
+    shell = lid.modifiers.new('Shell', 'SOLIDIFY')
+    shell.thickness, shell.offset, shell.use_even_offset = .004, -1, True
+    kit.glass.append(lid)
+    # Opaque band around the lid's foot, a seam line and the front latch.
+    band = kit.rounded_ring('HoodBand', W + .002, D + .002, .035, .012, neck_h, neck_h + band_h, m['frame'], parent=hood)
+    kit.bevel(band, .002, 2)
+    kit.rounded_ring('HoodSeam', W + .003, D + .003, .0355, .004, neck_h + band_h - .009, neck_h + band_h - .005, m['carbon'],
+                     parent=hood)
+    kit.box('HoodLatch', (.08, .008, .014), (0, yf - .003, neck_h + band_h - .024), m['toolhead'], bevel=.003, parent=hood)
+    kit.box('HoodFloor', (W - .03, D - .03, .006), (0, 0, neck_h + .003), m['inner'], parent=hood)
+    # Spools: the back row stands higher on a step, so it shows over the front row from the studio camera.
+    r_fl, gap = .075, .04
+    pitch = (W - .04) / 4
+    rows = {0: (.055, .3), 1: (-.11, .255)}  # parity: (y, axle height)
+    roller_r = .008
+    roller_z = {p: z - math.sqrt(r_fl ** 2 - gap ** 2) - roller_r - .002 for p, (_, z) in rows.items()}
+    step_top = roller_z[0] - roller_r
+    kit.box('HoodStep', (W - .04, b - .02 + .03, step_top - neck_h - .006),
+            (0, (b - .02 - .03) / 2, (step_top + neck_h + .006) / 2), m['inner'], bevel=.004, parent=hood)
+    for p, (y, _) in rows.items():
+        for k, dy in enumerate((-gap, gap)):
+            kit.cylinder('Roller_%d_%d' % (p, k), roller_r, W - .05, (0, y + dy, roller_z[p]), m['frame'], axis='X', segments=20,
+                         parent=hood)
+    root = kit.empty('AMS', (0, 0, base_z))
+    for i in range(7):
+        y, z = rows[i % 2]
+        spool = kit.empty('Spool_%d' % i, ((i - 3) * pitch / 2, y, z), root)
+        reel = [kit.tube('Flange_%d_%s' % (i, side), r_fl, .022, .003, (sx * .0225, 0, 0), m['reel'], axis='X', parent=spool)
+                for side, sx in (('L', -1), ('R', 1))]
+        reel.append(kit.tube('Core_%d' % i, .032, .022, .042, (0, 0, 0), m['reel'], axis='X', parent=spool))
+        fil = kit.tube('Filament_%d' % i, .067, .031, .041, (0, 0, 0), m['filament'], axis='X', parent=spool)
+        kit.spools.append((reel, fil, spool))
+    return root
+
+
 # --------------------------------------------------------------------------- printer families
 
 
 def corexy(kit, m, W, D, H, open_frame=False, dual=False, light_shell=False, base_h=.085, screen_top=False, rack=0,
-           shell=None):
+           shell=None, plate=None):
     """A CoreXY box: shell (or frame), glass door, chamber light, gantry, toolhead, bed and print. `screen_top` puts
-    the screen on a stalk above the door's top left (H3C); `rack` docks that many hotends along the top front."""
+    the screen on a stalk above the door's top left (H3C, P3C); `rack` docks that many hotends along the top front;
+    `plate` sets the build plate's size (by default about three quarters of the chamber)."""
     shell_mat = shell or (m['shell_light'] if light_shell else m['shell'])
     top_h, wall = .055, .022
     cav_w, cav_d = W - 2 * wall, D - 2 * wall
@@ -513,13 +648,15 @@ def corexy(kit, m, W, D, H, open_frame=False, dual=False, light_shell=False, bas
     kit.cylinder('XRod', .0055, cav_w - .04, (0, -.03, gz), m['carbon'], axis='X', segments=24)
     kit.cylinder('XRod2', .0055, cav_w - .04, (0, .0, gz), m['carbon'], axis='X', segments=24)
     head = toolhead(kit, m, None, (cav_w * .08, -.02, gz - .006), width=.085 if dual else .062, dual=dual)
+    docks = []
     if rack:
         tool_rack(kit, m, cav_w - .08, -cav_d / 2 + .035, cav_z1 - .014, rack)
+        docks = [-(cav_w - .08) / 2 + (cav_w - .08) / rack * (i + .5) for i in range(rack)]
 
     # Bed and print. At 100 % the bed has dropped by the print's height; the model is posed there.
     part_h = (cav_z1 - cav_z0) * .38
     nozzle_z = gz - .006 - .036 - .02
-    plate_size = min(cav_w, cav_d) * .74
+    plate_size = plate or min(cav_w, cav_d) * .74
     carriage = kit.empty('BedCarriage', (0, .004, nozzle_z - part_h))
     build_plate(kit, m, carriage, plate_size, 0)
     print_slices(kit, m, carriage, 0, part_h, plate_size / .25)
@@ -530,7 +667,7 @@ def corexy(kit, m, W, D, H, open_frame=False, dual=False, light_shell=False, bas
     # Purge chute and cutter bracket at the back left.
     kit.box('Chute', (.03, .03, .05), (-cav_w / 2 + .03, cav_d / 2 - .03, cav_z0 + .03), m['frame'], bevel=.004)
     return dict(part_h=part_h, nozzle_z=nozzle_z, lamp=lamp_point, top=H, carriage=carriage, head=head,
-                travel=(nozzle_z - part_h, nozzle_z))
+                travel=(nozzle_z - part_h, nozzle_z), docks=docks)
 
 
 def bedslinger(kit, m, mini=False):
@@ -851,7 +988,7 @@ def export_glb(kit, path):
             mat.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = 1
 
 
-SHAPES = ('enclosed', 'wide', 'h3c', 'openFrame', 'bedSlinger', 'mini')
+SHAPES = ('enclosed', 'wide', 'h3c', 'p3c', 'openFrame', 'bedSlinger', 'mini')
 
 
 def build(shape):
@@ -867,6 +1004,11 @@ def build(shape):
     elif shape == 'h3c':
         info = corexy(kit, m, .493, .571, .587, shell=m['alu'], base_h=.045, screen_top=True, rack=9)
         ams_3h(kit, m, info['top'], .493, .571)
+    elif shape == 'p3c':
+        # Dark matte charcoal, unlike the H3C's silver aluminium.
+        charcoal = kit.mat('Charcoal', (.048, .05, .055), rough=.58, coat=.08, noise=.03)
+        info = corexy(kit, m, .413, .538, .54, shell=charcoal, base_h=.045, screen_top=True, rack=7, plate=.256)
+        ams_3p(kit, m, info['top'], .405, .505, info['docks'])
     elif shape == 'openFrame':
         info = corexy(kit, m, .386, .389, .458, open_frame=True)
         ams(kit, m, info['top'])
@@ -913,10 +1055,21 @@ def output(kit, m, info, folder, usdz=True, layers=True, glb=True):
         render(kit, folder / ('%s-part.png' % shape))
         anchors['part'] = projected_box(kit, cam, kit.parts)
         hide(spool_objs, False)
-        for i, (reel, fil, _) in enumerate(kit.spools):
+        from bpy_extras.object_utils import world_to_camera_view
+        bpy.context.view_layer.update()
+        # Sort back-to-front along the camera axis so staggered rows (AMS 3P) composite cleanly when front slots are
+        # empty, without baking a front spool's cutout into a back spool's PNG.
+        spool_depths = []
+        for i, (reel, fil, root) in enumerate(kit.spools):
+            spool_depths.append((world_to_camera_view(kit.scene, cam, root.matrix_world.translation).z, i))
+            other_spools = [ob for j, (r, f, _) in enumerate(kit.spools) if j != i for ob in r + [f]]
+            hide(other_spools, True)
             layer_flags(kit, set(reel + [fil]), set(kit.glass))
             render(kit, folder / ('%s-spool%d.png' % (shape, i)))
             anchors.setdefault('spools', []).append(projected_box(kit, cam, reel + [fil]))
+            hide(other_spools, False)
+        spool_depths.sort(reverse=True)
+        anchors['spoolOrder'] = [i for _, i in spool_depths]
         # Door reflections.
         if kit.door:
             sheen = sheen_material(kit)
