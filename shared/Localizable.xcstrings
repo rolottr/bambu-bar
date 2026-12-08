@@ -5694,6 +5694,113 @@
         }
       }
     },
+    "+%lld more": {
+      "comment": "Windows: tray tooltip overflow line when more printers don't fit",
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld dalších"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld weitere"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld más"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld autres"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld további"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld altri"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ほか %lld 台"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "외 %lld대"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld meer"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld więcej"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld mais"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld ещё"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld till"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld daha"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld ще"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另有 %lld 台"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另有 %lld 台"
+          }
+        }
+      }
+    },
     "1  Choose your printer": {
       "localizations": {
         "cs": {
@@ -11098,215 +11205,215 @@
         }
       }
     },
-    "Automatic shows whichever printer is busy (paused first, then printing), otherwise the last selected printer.": {
+    "Automatic shows whichever printer needs attention or is finishing soonest, otherwise the last selected printer.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automaticky zobrazí zaneprázdněnou tiskárnu (nejdříve pozastavenou, pak tisknoucí), jinak naposledy vybranou."
+            "value": "Automaticky zobrazí tiskárnu, která potřebuje pozornost nebo brzy dokončí tisk, jinak naposledy vybranou."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatisch zeigt den beschäftigten Drucker (zuerst pausiert, dann druckend), sonst den zuletzt gewählten."
+            "value": "Automatisch zeigt den Drucker, der Aufmerksamkeit braucht oder als Nächstes fertig wird, sonst den zuletzt gewählten."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automático muestra la impresora ocupada (primero en pausa, luego imprimiendo); si no, la última seleccionada."
+            "value": "Automático muestra la impresora que necesita atención o terminará antes; si no, la última seleccionada."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatique affiche l’imprimante active (en pause d’abord, puis en cours d’impression), sinon la dernière sélectionnée."
+            "value": "Automatique affiche l’imprimante qui demande votre attention ou qui termine le plus tôt, sinon la dernière sélectionnée."
           }
         },
         "hu": {
           "stringUnit": {
             "state": "translated",
-            "value": "Az Automatikus az elfoglalt nyomtatót mutatja (először a szüneteltetettet, majd a nyomtatót), egyébként az utoljára kiválasztottat."
+            "value": "Az Automatikus a figyelmet igénylő vagy leghamarabb végző nyomtatót mutatja, egyébként az utoljára kiválasztottat."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatico mostra la stampante attiva (prima in pausa, poi in stampa), altrimenti l’ultima selezionata."
+            "value": "Automatico mostra la stampante che richiede attenzione o che finirà prima, altrimenti l’ultima selezionata."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "自動は稼働中のプリンター（一時停止を優先、次に造形中）を表示し、それ以外は最後に選んだプリンターを表示します。"
+            "value": "自動は確認が必要なプリンターまたは最も早く完了するプリンターを表示し、それ以外は最後に選んだプリンターを表示します。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "자동은 작업 중인 프린터(일시정지 우선, 그다음 출력 중)를 표시하며, 그렇지 않으면 마지막으로 선택한 프린터를 표시합니다."
+            "value": "자동은 확인이 필요하거나 가장 먼저 완료되는 프린터를 표시하며, 그렇지 않으면 마지막으로 선택한 프린터를 표시합니다."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatisch toont de actieve printer (eerst gepauzeerd, dan aan het printen), anders de laatst geselecteerde printer."
+            "value": "Automatisch toont de printer die aandacht nodig heeft of het snelst klaar is, anders de laatst geselecteerde printer."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatycznie pokazuje zajętą drukarkę (najpierw wstrzymaną, potem drukującą), w przeciwnym razie ostatnio wybraną."
+            "value": "Automatycznie pokazuje drukarkę wymagającą uwagi lub kończącą najszybciej, w przeciwnym razie ostatnio wybraną."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automático mostra a impressora ocupada (pausada primeiro, depois imprimindo); caso contrário, a última selecionada."
+            "value": "Automático mostra a impressora que precisa de atenção ou que vai terminar primeiro; caso contrário, a última selecionada."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Автоматически показывает занятый принтер (сначала на паузе, затем печатающий), иначе последний выбранный."
+            "value": "Автоматически показывает принтер, требующий внимания или завершающий печать раньше других, иначе последний выбранный."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatisk visar den skrivare som är upptagen (pausad först, sedan skriver ut), annars den senast valda."
+            "value": "Automatisk visar den skrivare som behöver uppmärksamhet eller blir klar först, annars den senast valda."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Otomatik, meşgul olan yazıcıyı gösterir (önce duraklatılan, sonra yazdıran), aksi halde son seçilen yazıcıyı gösterir."
+            "value": "Otomatik, dikkat gerektiren veya en erken bitecek yazıcıyı gösterir, aksi halde son seçilen yazıcıyı gösterir."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Автоматично показує зайнятий принтер (спершу на паузі, потім той, що друкує), інакше останній вибраний."
+            "value": "Автоматично показує принтер, який потребує уваги або закінчить друк найшвидше, інакше останній вибраний."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "自动显示正在忙碌的打印机（暂停优先，其次为打印中），否则显示上次选择的打印机。"
+            "value": "自动显示需要关注或最快完成的打印机，否则显示上次选择的打印机。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "自動顯示忙碌中的印表機（暫停優先，其次為列印中），否則顯示上次選擇的印表機。"
+            "value": "自動顯示需要關注或最快完成的印表機，否則顯示上次選擇的印表機。"
           }
         }
       }
     },
-    "Automatic shows whichever printer is busy (paused first, then printing), otherwise the one you last looked at.": {
+    "Automatic shows whichever printer needs attention or is finishing soonest, otherwise the one you last looked at.": {
       "comment": "Windows: shared string",
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automaticky se zobrazí tiskárna, která právě pracuje (nejdřív pozastavená, pak tisknoucí), jinak ta, kterou jste si prohlíželi naposledy."
+            "value": "Automaticky se zobrazí tiskárna, která potřebuje pozornost nebo brzy dokončí tisk, jinak ta, kterou jste si prohlíželi naposledy."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "„Automatisch“ zeigt den Drucker, der gerade beschäftigt ist (zuerst pausierte, dann druckende), sonst den zuletzt angesehenen."
+            "value": "„Automatisch“ zeigt den Drucker, der Aufmerksamkeit braucht oder als Nächstes fertig wird, sonst den zuletzt angesehenen."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "«Automático» muestra la impresora que esté ocupada (primero en pausa, luego imprimiendo) o, si no, la última que consultó."
+            "value": "«Automático» muestra la impresora que necesita atención o terminará antes o, si no, la última que consultó."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatique affiche l’imprimante occupée (en pause d’abord, puis en impression), sinon la dernière consultée."
+            "value": "Automatique affiche l’imprimante qui demande votre attention ou qui termine le plus tôt, sinon la dernière consultée."
           }
         },
         "hu": {
           "stringUnit": {
             "state": "translated",
-            "value": "Az Automatikus beállítás az éppen dolgozó nyomtatót mutatja (elsőként a szüneteltetettet, majd a nyomtatást végzőt), egyébként azt, amelyiket utoljára nézted."
+            "value": "Az Automatikus beállítás a figyelmet igénylő vagy leghamarabb végző nyomtatót mutatja, egyébként azt, amelyiket utoljára nézted."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "In automatico mostra la stampante occupata (prima quella in pausa, poi quella in stampa), altrimenti l'ultima che hai guardato."
+            "value": "Automatico mostra la stampante che richiede attenzione o che finirà prima, altrimenti l’ultima che hai guardato."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「自動」では、稼働中のプリンター（一時停止中を優先し、次に造形中）を表示します。稼働中のプリンターがない場合は、最後に見たプリンターを表示します。"
+            "value": "自動は確認が必要なプリンターまたは最も早く完了するプリンターを表示し、それ以外は最後に見たプリンターを表示します。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "자동은 작업 중인 프린터(일시정지된 프린터 우선, 그다음 출력 중인 프린터)를 표시하고, 없으면 마지막으로 본 프린터를 표시합니다."
+            "value": "자동은 확인이 필요하거나 가장 먼저 완료되는 프린터를 표시하고, 그렇지 않으면 마지막으로 본 프린터를 표시합니다."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "“Automatisch” toont de printer die bezig is (eerst gepauzeerd, dan printend), anders de printer die u het laatst bekeek."
+            "value": "Automatisch toont de printer die aandacht nodig heeft of het snelst klaar is, anders de printer die je het laatst bekeek."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tryb automatyczny pokazuje zajętą drukarkę (najpierw wstrzymaną, potem drukującą), a gdy żadna nie jest zajęta – ostatnio oglądaną."
+            "value": "Automatycznie pokazuje drukarkę wymagającą uwagi lub kończącą najszybciej, w przeciwnym razie ostatnio oglądaną."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automático mostra a impressora que estiver ocupada (primeiro as pausadas, depois as imprimindo); senão, a última que você viu."
+            "value": "Automático mostra a impressora que precisa de atenção ou que vai terminar primeiro; caso contrário, a última que você viu."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В режиме «Автоматически» показывается занятый принтер (сначала на паузе, затем печатающий), а если таких нет — последний просмотренный."
+            "value": "Автоматически показывает принтер, требующий внимания или завершающий печать раньше других, иначе последний просмотренный."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatiskt visar den skrivare som är upptagen (först pausade, sedan de som skriver ut), annars den du tittade på senast."
+            "value": "Automatisk visar den skrivare som behöver uppmärksamhet eller blir klar först, annars den du tittade på senast."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Otomatik, meşgul olan yazıcıyı gösterir (önce duraklatılmış, sonra yazdıran); yoksa en son baktığın yazıcıyı."
+            "value": "Otomatik, dikkat gerektiren veya en erken bitecek yazıcıyı gösterir; aksi halde en son baktığınız yazıcıyı gösterir."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "«Автоматично» показує зайнятий принтер (спершу той, що на паузі, потім той, що друкує), інакше — останній переглянутий."
+            "value": "Автоматично показує принтер, який потребує уваги або закінчить друк найшвидше, інакше той, який ви переглядали останнім."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "“自动”会显示正在工作的打印机（优先显示已暂停的，其次是打印中的），否则显示您上次查看的打印机。"
+            "value": "自动显示需要关注或最快完成的打印机，否则显示你上次查看的打印机。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "「自動」會顯示正在忙碌的印表機（優先顯示已暫停的，其次是列印中的），否則顯示您上次查看的印表機。"
+            "value": "自動顯示需要關注或最快完成的印表機，否則顯示你上次檢視的印表機。"
           }
         }
       }

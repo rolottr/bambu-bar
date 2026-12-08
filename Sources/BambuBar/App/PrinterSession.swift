@@ -97,6 +97,11 @@ final class PrinterSession: Identifiable {
         received(status, canceled: canceled)
     }
 
+    /// Feeds a scripted connection phase through the real session pipeline in unit tests.
+    func showPhaseForTests(_ phase: PrinterConnection.Phase) {
+        phaseChanged(phase)
+    }
+
     func stop() {
         camera.stop()
         connection.stop()

@@ -392,21 +392,51 @@ final class PrinterStore {
         if !isDemo { defaults.set(serial, forKey: Keys.selected) }
     }
 
-    /// The printer the menu bar icon follows: the one chosen in Settings, or automatically the busiest.
+    /// The printer the menu bar icon follows: the one chosen in Settings, or automatically whichever needs
+    /// attention first, then whichever active print is finishing soonest, else the selected printer.
     var menuBarSession: PrinterSession? {
         if let menuBarSerial, let chosen = session(menuBarSerial) { return chosen }
-        func rank(_ s: PrinterSession) -> Int {
-            guard let status = s.status, s.isOnline else { return 0 }
-            if status.mostSevereIssue.map({ $0.severity <= .serious }) == true && status.state.isActive { return 4 }
-            switch status.state {
-            case .paused: return 4
-            case .printing, .preparing: return 3
-            case .failed, .finished: return 1
-            case .idle: return 0
+        let currentID = current?.id
+        func effectiveRemainingMinutes(_ status: PrinterStatus) -> Int {
+            if status.remainingMinutes > 0 { return status.remainingMinutes }
+            return status.state == .printing && status.progress >= 99 ? 0 : Int.max
+        }
+        func priority(_ s: PrinterSession) -> (Int, Int, Int, Int, Int) {
+            guard let status = s.status, s.isOnline else { return (0, 0, Int.min, 0, 0) }
+            let isCurrent = s.id == currentID ? 1 : 0
+            let minusRemaining = -effectiveRemainingMinutes(status)
+            if status.state.isActive {
+                if status.mostSevereIssue?.severity == .fatal {
+                    return (4, 3, minusRemaining, 0, isCurrent)
+                }
+                if status.mostSevereIssue?.severity == .serious {
+                    return (4, 2, minusRemaining, 0, isCurrent)
+                }
+                if status.state == .paused {
+                    return (4, 1, minusRemaining, 0, isCurrent)
+                }
+                return (3, 0, minusRemaining, status.state == .printing ? 1 : 0, isCurrent)
+            }
+            if status.state == .failed || status.state == .finished {
+                return (1, 0, Int.min, 0, isCurrent)
+            }
+            return (0, 0, Int.min, 0, isCurrent)
+        }
+        var best: PrinterSession?
+        var bestPriority: (Int, Int, Int, Int, Int)?
+        for session in sessions {
+            let p = priority(session)
+            if let bp = bestPriority {
+                if p > bp {
+                    best = session
+                    bestPriority = p
+                }
+            } else {
+                best = session
+                bestPriority = p
             }
         }
-        let best = sessions.max { rank($0) < rank($1) }
-        if let best, rank(best) >= 3 { return best }
+        if let best, let bestPriority, bestPriority.0 >= 3 { return best }
         return current
     }
 

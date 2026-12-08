@@ -109,6 +109,15 @@ public sealed class PrinterStore : Observable, IDisposable
     /// <summary>A run against the mock fleet (<c>--emulator</c>): its printers have no camera.</summary>
     internal bool IsMockFleet => EmulatorSettings(_services.Arguments) is not null;
     internal ISecretStore Secrets => _services.Secrets;
+    internal DateTimeOffset Now => _clock();
+
+    /// <summary>Adds a wired session without opening a network socket, for deterministic unit tests.</summary>
+    internal PrinterSession AddForTests(PrinterConfig config)
+    {
+        var session = Add(config);
+        if (SelectedSerial is null) SelectedSerial = session.Id;
+        return session;
+    }
 
     public ReadOnlyObservableCollection<PrinterSession> Sessions { get; }
     public IReadOnlyList<JobRecord> History => _history;
@@ -386,27 +395,45 @@ public sealed class PrinterStore : Observable, IDisposable
         if (!IsDemo) Settings.Set(AppSettings.Keys.Selected, serial);
     }
 
-    /// <summary>The printer the tray icon follows: the one chosen on the Tray page, or automatically the busiest.</summary>
+    /// <summary>The printer the tray icon follows: the one chosen on the Tray page, or automatically whichever needs
+    /// attention first, then whichever active print is finishing soonest, else the selected printer.</summary>
     public PrinterSession? MenuBarSession
     {
         get
         {
             if (MenuBarSerial is not null && Session(MenuBarSerial) is { } chosen) return chosen;
-            static int Rank(PrinterSession s)
+            var currentId = Current?.Id;
+            static (int Tier, int Urgency, int MinusRemaining, int SubPriority, int IsCurrent) Priority(PrinterSession s, string? currentId)
             {
-                if (s.Status is not { } status || !s.IsOnline) return 0;
-                if (status.MostSevereIssue is { Severity: <= IssueSeverity.Serious } && status.State.IsActive()) return 4;
-                return status.State switch
+                if (s.Status is not { } status || !s.IsOnline) return (0, 0, int.MinValue, 0, 0);
+                var current = s.Id == currentId ? 1 : 0;
+                var minusRemaining = -TraySummary.EffectiveRemainingMinutes(status);
+                if (status.State.IsActive())
                 {
-                    JobState.Paused => 4,
-                    JobState.Printing or JobState.Preparing => 3,
-                    JobState.Failed or JobState.Finished => 1,
-                    _ => 0,
-                };
+                    if (status.MostSevereIssue is { Severity: IssueSeverity.Fatal })
+                        return (4, 3, minusRemaining, 0, current);
+                    if (status.MostSevereIssue is { Severity: IssueSeverity.Serious })
+                        return (4, 2, minusRemaining, 0, current);
+                    if (status.State == JobState.Paused)
+                        return (4, 1, minusRemaining, 0, current);
+                    return (3, 0, minusRemaining, status.State == JobState.Printing ? 1 : 0, current);
+                }
+                return status.State is JobState.Failed or JobState.Finished
+                    ? (1, 0, int.MinValue, 0, current)
+                    : (0, 0, int.MinValue, 0, current);
             }
-            // Swift's max(by:) keeps the first of equals.
-            var best = _sessions.Aggregate((PrinterSession?)null, (b, s) => b is null || Rank(s) > Rank(b) ? s : b);
-            return best is not null && Rank(best) >= 3 ? best : Current;
+            PrinterSession? best = null;
+            (int Tier, int Urgency, int MinusRemaining, int SubPriority, int IsCurrent) bestPriority = default;
+            foreach (var session in _sessions)
+            {
+                var p = Priority(session, currentId);
+                if (best is null || p.CompareTo(bestPriority) > 0)
+                {
+                    best = session;
+                    bestPriority = p;
+                }
+            }
+            return best is not null && bestPriority.Tier >= 3 ? best : Current;
         }
     }
 
@@ -860,7 +887,7 @@ public sealed class PrinterStore : Observable, IDisposable
                 }
                 _history.Insert(0, new JobRecord
                 {
-                    Name = name, StartedAt = DateTimeOffset.Now - EstimateElapsed(fresh), Outcome = JobOutcome.Running,
+                    Name = name, StartedAt = _clock() - EstimateElapsed(fresh), Outcome = JobOutcome.Running,
                     TotalLayers = fresh.TotalLayers, FilamentColor = spool?.Color, FilamentMaterial = spool?.Material,
                     TaskId = fresh.TaskId, PrinterSerial = serial,
                 });
@@ -885,7 +912,7 @@ public sealed class PrinterStore : Observable, IDisposable
             {
                 updated = updated with
                 {
-                    EndedAt = DateTimeOffset.Now,
+                    EndedAt = _clock(),
                     Outcome = fresh.State switch
                     {
                         JobState.Finished => JobOutcome.Finished,

@@ -245,12 +245,14 @@ internal sealed class RefreshControl : StackPanel, IDisposable
 /// <summary>The printer's state as a small coloured label (the Mac's StateChip).</summary>
 internal static class StateChip
 {
-    public static Border For(WindowContext ctx, PrinterSession session)
+    public static Border For(WindowContext ctx, PrinterSession session, bool staleFinished = false)
     {
         var online = session.IsOnline && session.Status is not null;
         var connecting = session.Phase is PrinterConnection.Phase.Connecting;
-        var color = online ? Palette.For(session.Status!) : connecting ? Palette.Paused : Palette.Idle;
-        var text = Ui.Text(PanelText.ChipText(session), 12, FontWeights.SemiBold);
+        var color = online
+            ? staleFinished ? Palette.Idle : Palette.For(session.Status!)
+            : connecting ? Palette.Paused : Palette.Idle;
+        var text = Ui.Text(PanelText.ChipText(session, staleFinished), 12, FontWeights.SemiBold);
         text.Foreground = online || connecting ? ctx.Ink(color) : ctx.Brush(ThemeKeys.TextSecondary);
         var chip = new Border
         {

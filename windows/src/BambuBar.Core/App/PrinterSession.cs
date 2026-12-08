@@ -41,6 +41,10 @@ public sealed class PrinterSession : Observable, IDisposable
     /// <summary>When the printer last sent anything, to the second ("Updated 3s ago").</summary>
     public DateTimeOffset? LastHeard { get => _lastHeard; private set => Set(ref _lastHeard, value); }
 
+    /// <summary>When this session first observed the current finished job, used as a fallback if the app was not
+    /// running when the print completed and history has no matching <see cref="JobRecord.EndedAt"/>.</summary>
+    public DateTimeOffset? FinishedSince { get; private set; }
+
     public Action<PrinterSession, PrinterConnection.Phase>? OnPhase { get; set; }
     public Action<PrinterSession, PrinterStatus?, PrinterStatus, bool>? OnStatus { get; set; }
     public Action<PrinterSession, string, bool, string?>? OnAck { get; set; }
@@ -88,6 +92,7 @@ public sealed class PrinterSession : Observable, IDisposable
         FallbackCodes = (alternatives ?? []).Where(c => c != accessCode).ToList();
         Status = null;
         HasBaseline = false;
+        FinishedSince = null;
         _activeCode = accessCode;
         _connection.Start(Config, accessCode, insecure);
     }
@@ -354,6 +359,9 @@ public sealed class PrinterSession : Observable, IDisposable
     /// <summary>Shows a scripted status, as if the printer had reported it (snapshots, tests).</summary>
     public void ShowStatus(PrinterStatus status, bool canceled = false) => Received(status, canceled);
 
+    /// <summary>Shows a scripted connection phase, as if the connection had reported it (tests).</summary>
+    internal void ShowPhase(PrinterConnection.Phase phase) => PhaseChanged(phase);
+
     /// <summary>The last report as parsed, before ignored and dismissed issues are dropped.</summary>
     private PrinterStatus? _lastReported;
 
@@ -364,6 +372,15 @@ public sealed class PrinterSession : Observable, IDisposable
         fresh.FitTo(Config.Model);
         HideDismissed(fresh);
         var old = Status;
+        if (fresh.State == JobState.Finished)
+        {
+            if (old?.State != JobState.Finished || old.TaskId != fresh.TaskId || old.JobName != fresh.JobName || FinishedSince is null)
+                FinishedSince = _store.Now;
+        }
+        else
+        {
+            FinishedSince = null;
+        }
         Status = fresh;
         LastHeard = DateTimeOffset.Now;
         if (_pendingLight is { } light && fresh.ChamberLightOn == light) _pendingLight = null;
