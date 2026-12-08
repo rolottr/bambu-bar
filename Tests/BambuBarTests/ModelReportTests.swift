@@ -311,4 +311,105 @@ final class ModelReportTests: XCTestCase {
             "print": ["command": "push_status", "result": "success"],
         ]))
     }
+
+    func testEmptyAMS3PSlotsAreNeverPromotedByState() throws {
+        let trays: [[String: Any]] = (0..<7).map { slot in
+            [
+                "id": "\(slot)",
+                "tray_type": "",
+                "tray_color": "00000000",
+                "state": slot.isMultiple(of: 2) ? 9 : 11,
+            ]
+        }
+        let bitCases: [String?] = [nil, "fe000000000", "0xfe000000000", "100000fe000000000"]
+        for bits in bitCases {
+            var ams: [String: Any] = ["ams": [["id": "33", "info": "240002007", "tray": trays]]]
+            if let bits { ams["tray_exist_bits"] = bits }
+            var doc = ReportDocument()
+            doc.apply(["print": ["gcode_state": "IDLE", "ams": ams]])
+            let status = ReportParser.status(from: doc, hms: .shared)
+            let unit = try XCTUnwrap(status.ams.first)
+            XCTAssertEqual(unit.kind, .ams3p)
+            XCTAssertEqual(unit.spools.count, 7)
+            XCTAssertTrue(unit.spools.allSatisfy { !$0.isLoaded }, "bits=\(bits ?? "nil")")
+            XCTAssertEqual(status.allSpools.filter(\.isLoaded).count, 0, "bits=\(bits ?? "nil")")
+        }
+    }
+
+    func testTrayStateNarrowsStaleMetadataAndKeepsRealBlackSpools() throws {
+        let trays: [[String: Any]] = [
+            [
+                "id": "0", "tray_type": "PLA", "tray_sub_brands": "PLA Matte",
+                "tray_color": "000000FF", "tray_info_idx": "GFA01", "tag_uid": "BB6D5EA8FC3E0100",
+                "remain": 76, "state": 11,
+            ],
+            [
+                "id": "1", "tray_type": "PLA", "tray_sub_brands": "",
+                "tray_color": "000000FF", "tray_info_idx": "GFL99", "tag_uid": "0000000000000000",
+                "remain": -1, "state": 11,
+            ],
+            [
+                "id": "2", "tray_type": "PLA", "tray_sub_brands": "PLA Basic",
+                "tray_color": "000000FF", "tray_info_idx": "GFA00", "state": 10,
+            ],
+        ]
+        var doc = ReportDocument()
+        doc.apply(["print": [
+            "gcode_state": "IDLE",
+            "ams": [
+                "ams": [["id": "33", "info": "240002007", "tray": trays]],
+                "tray_exist_bits": "e000000000",
+                "tray_is_bbl_bits": "2000000000",
+            ],
+        ]])
+        let unit = try XCTUnwrap(ReportParser.status(from: doc, hms: .shared).ams.first)
+        XCTAssertEqual(unit.spools.count, 3)
+
+        XCTAssertTrue(unit.spools[0].isLoaded)
+        XCTAssertTrue(unit.spools[0].isBambu)
+        XCTAssertEqual(unit.spools[0].color, "000000FF")
+        XCTAssertEqual(unit.spools[0].material, "PLA")
+
+        XCTAssertTrue(unit.spools[1].isLoaded)
+        XCTAssertFalse(unit.spools[1].isBambu)
+        XCTAssertEqual(unit.spools[1].color, "000000FF")
+        XCTAssertEqual(unit.spools[1].material, "PLA")
+
+        XCTAssertFalse(unit.spools[2].isLoaded)
+    }
+
+    func testHexBitArbitraryWidth() {
+        XCTAssertEqual(ReportParser.hexBit("f", at: 0), true)
+        XCTAssertEqual(ReportParser.hexBit("f", at: 3), true)
+        XCTAssertEqual(ReportParser.hexBit("f", at: 4), false)
+        XCTAssertEqual(ReportParser.hexBit("0", at: 37), false)
+        XCTAssertEqual(ReportParser.hexBit("da000000000", at: 37), true)
+        XCTAssertEqual(ReportParser.hexBit("da000000000", at: 38), false)
+        XCTAssertEqual(ReportParser.hexBit("8000000000000000", at: 63), true)
+        XCTAssertEqual(ReportParser.hexBit("8000000000000000", at: 62), false)
+        XCTAssertEqual(ReportParser.hexBit("10000000000000000", at: 64), true)
+        XCTAssertEqual(ReportParser.hexBit("10000000000000000", at: 63), false)
+        XCTAssertEqual(ReportParser.hexBit("10000000000000000", at: 65), false)
+        XCTAssertEqual(ReportParser.hexBit(" 0x0A ", at: 1), true)
+        XCTAssertEqual(ReportParser.hexBit("0X0a", at: 3), true)
+        XCTAssertEqual(ReportParser.hexBit("0X0a", at: 2), false)
+        XCTAssertNil(ReportParser.hexBit(nil, at: 0))
+        XCTAssertNil(ReportParser.hexBit("", at: 0))
+        XCTAssertNil(ReportParser.hexBit("   ", at: 0))
+        XCTAssertNil(ReportParser.hexBit("0x", at: 0))
+        XCTAssertNil(ReportParser.hexBit("0x1g", at: 0))
+        XCTAssertNil(ReportParser.hexBit("xyz", at: 0))
+        XCTAssertNil(ReportParser.hexBit("ff", at: -1))
+    }
+
+    func testSpoolDetailOmitsEmptyMaterial() {
+        let blank = Spool(id: 0, unit: 0, slot: 0, material: "", name: "", color: "00000000",
+                          colors: ["00000000"], remain: nil, isLoaded: true, isBambu: false)
+        XCTAssertEqual(blank.detailText, "#000000")
+
+        var named = Spool(id: 0, unit: 0, slot: 0, material: "PLA", name: "Matte", color: "000000FF",
+                          colors: ["000000FF"], remain: 80, isLoaded: true, isBambu: false)
+        named.brand = "SUNLU"
+        XCTAssertEqual(named.detailText, "SUNLU · PLA · #000000")
+    }
 }

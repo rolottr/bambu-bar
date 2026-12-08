@@ -402,4 +402,112 @@ public class ModelReportTests
             ["print"] = new Dictionary<string, object?> { ["command"] = "push_status", ["result"] = "success" },
         }));
     }
+
+    [Fact]
+    public void EmptyAms3PSlotsAreNeverPromotedByState()
+    {
+        var trays = Enumerable.Range(0, 7).Select(slot => (object?)new Dictionary<string, object?>
+        {
+            ["id"] = slot.ToString(),
+            ["tray_type"] = "",
+            ["tray_color"] = "00000000",
+            ["state"] = slot % 2 == 0 ? 9L : 11L,
+        }).ToList();
+
+        foreach (var bits in new string?[] { null, "fe000000000", "0xfe000000000", "100000fe000000000" })
+        {
+            var ams = new Dictionary<string, object?>
+            {
+                ["ams"] = new List<object?> { new Dictionary<string, object?> { ["id"] = "33", ["info"] = "240002007", ["tray"] = trays } },
+            };
+            if (bits is not null) ams["tray_exist_bits"] = bits;
+            var doc = new ReportDocument();
+            doc.Apply(new() { ["print"] = new Dictionary<string, object?> { ["gcode_state"] = "IDLE", ["ams"] = ams } });
+            var status = ReportParser.Status(doc, HmsCatalog.Shared);
+            var unit = Assert.Single(status.Ams);
+            Assert.Equal(AmsKind.Ams3P, unit.Kind);
+            Assert.Equal(7, unit.Spools.Count);
+            Assert.DoesNotContain(unit.Spools, sp => sp.IsLoaded);
+            Assert.Equal(0, status.AllSpools.Count(sp => sp.IsLoaded));
+        }
+    }
+
+    [Fact]
+    public void TrayStateNarrowsStaleMetadataAndKeepsRealBlackSpools()
+    {
+        var trays = new List<object?>
+        {
+            new Dictionary<string, object?>
+            {
+                ["id"] = "0", ["tray_type"] = "PLA", ["tray_sub_brands"] = "PLA Matte",
+                ["tray_color"] = "000000FF", ["tray_info_idx"] = "GFA01", ["tag_uid"] = "BB6D5EA8FC3E0100",
+                ["remain"] = 76L, ["state"] = 11L,
+            },
+            new Dictionary<string, object?>
+            {
+                ["id"] = "1", ["tray_type"] = "PLA", ["tray_sub_brands"] = "",
+                ["tray_color"] = "000000FF", ["tray_info_idx"] = "GFL99", ["tag_uid"] = "0000000000000000",
+                ["remain"] = -1L, ["state"] = 11L,
+            },
+            new Dictionary<string, object?>
+            {
+                ["id"] = "2", ["tray_type"] = "PLA", ["tray_sub_brands"] = "PLA Basic",
+                ["tray_color"] = "000000FF", ["tray_info_idx"] = "GFA00", ["state"] = 10L,
+            },
+        };
+        var doc = new ReportDocument();
+        doc.Apply(new()
+        {
+            ["print"] = new Dictionary<string, object?>
+            {
+                ["gcode_state"] = "IDLE",
+                ["ams"] = new Dictionary<string, object?>
+                {
+                    ["ams"] = new List<object?> { new Dictionary<string, object?> { ["id"] = "33", ["info"] = "240002007", ["tray"] = trays } },
+                    ["tray_exist_bits"] = "e000000000",
+                    ["tray_is_bbl_bits"] = "2000000000",
+                },
+            },
+        });
+        var unit = Assert.Single(ReportParser.Status(doc, HmsCatalog.Shared).Ams);
+        Assert.Equal(3, unit.Spools.Count);
+
+        Assert.True(unit.Spools[0].IsLoaded);
+        Assert.True(unit.Spools[0].IsBambu);
+        Assert.Equal("000000FF", unit.Spools[0].Color);
+        Assert.Equal("PLA", unit.Spools[0].Material);
+
+        Assert.True(unit.Spools[1].IsLoaded);
+        Assert.False(unit.Spools[1].IsBambu);
+        Assert.Equal("000000FF", unit.Spools[1].Color);
+        Assert.Equal("PLA", unit.Spools[1].Material);
+
+        Assert.False(unit.Spools[2].IsLoaded);
+    }
+
+    [Fact]
+    public void HexBitArbitraryWidth()
+    {
+        Assert.Equal(true, ReportParser.HexBit("f", 0));
+        Assert.Equal(true, ReportParser.HexBit("f", 3));
+        Assert.Equal(false, ReportParser.HexBit("f", 4));
+        Assert.Equal(false, ReportParser.HexBit("0", 37));
+        Assert.Equal(true, ReportParser.HexBit("da000000000", 37));
+        Assert.Equal(false, ReportParser.HexBit("da000000000", 38));
+        Assert.Equal(true, ReportParser.HexBit("8000000000000000", 63));
+        Assert.Equal(false, ReportParser.HexBit("8000000000000000", 62));
+        Assert.Equal(true, ReportParser.HexBit("10000000000000000", 64));
+        Assert.Equal(false, ReportParser.HexBit("10000000000000000", 63));
+        Assert.Equal(false, ReportParser.HexBit("10000000000000000", 65));
+        Assert.Equal(true, ReportParser.HexBit(" 0x0A ", 1));
+        Assert.Equal(true, ReportParser.HexBit("0X0a", 3));
+        Assert.Equal(false, ReportParser.HexBit("0X0a", 2));
+        Assert.Null(ReportParser.HexBit(null, 0));
+        Assert.Null(ReportParser.HexBit("", 0));
+        Assert.Null(ReportParser.HexBit("   ", 0));
+        Assert.Null(ReportParser.HexBit("0x", 0));
+        Assert.Null(ReportParser.HexBit("0x1g", 0));
+        Assert.Null(ReportParser.HexBit("xyz", 0));
+        Assert.Null(ReportParser.HexBit("ff", -1));
+    }
 }

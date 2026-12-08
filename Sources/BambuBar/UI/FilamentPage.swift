@@ -153,15 +153,7 @@ struct SpoolCard: View {
         }
     }
 
-    /// "Bambu Lab · Grass Green", with the material when the name doesn't already say it and the hex code when
-    /// the colour has no Bambu name.
-    private var detail: String {
-        var parts: [String] = []
-        if let brand = spool.brand { parts.append(brand) }
-        if !spool.displayName.localizedCaseInsensitiveContains(spool.material) { parts.append(spool.material) }
-        parts.append(spool.colorName ?? "#" + String(spool.color.prefix(6)))
-        return parts.joined(separator: " · ")
-    }
+    private var detail: String { spool.detailText }
 
     private var help: String {
         guard spool.isLoaded else { return String(localized: "\(spool.slotName): empty", comment: "AMS slot such as A1") }

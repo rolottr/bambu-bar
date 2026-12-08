@@ -168,7 +168,7 @@ internal sealed class FilamentPage(WindowContext ctx) : Page(ctx)
     {
         var parts = new List<string>();
         if (spool.Brand is { } brand) parts.Add(brand);
-        if (!spool.DisplayName.Contains(spool.Material, StringComparison.CurrentCultureIgnoreCase)) parts.Add(spool.Material);
+        if (!string.IsNullOrEmpty(spool.Material) && !spool.DisplayName.Contains(spool.Material, StringComparison.CurrentCultureIgnoreCase)) parts.Add(spool.Material);
         parts.Add(spool.ColorName ?? "#" + Hex(spool.Color));
         return string.Join(" · ", parts);
     }

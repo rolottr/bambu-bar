@@ -198,8 +198,8 @@ enum ReportParser {
         let amsRoot = p["ams"] as? [String: Any]
         let extruders = extruders(device)
         let units = (amsRoot?["ams"] as? [[String: Any]]) ?? []
-        let existBits = string(amsRoot?["tray_exist_bits"]).flatMap { UInt64($0, radix: 16) }
-        let rfidBits = string(amsRoot?["tray_is_bbl_bits"]).flatMap { UInt64($0, radix: 16) }
+        let existBits = string(amsRoot?["tray_exist_bits"])
+        let rfidBits = string(amsRoot?["tray_is_bbl_bits"])
         s.ams = units.compactMap { u -> AMSUnit? in
             guard let id = int(u["id"]) else { return nil }
             let type = amsType(id: id, info: string(u["info"]), modules: doc.modules)
@@ -208,10 +208,10 @@ enum ReportParser {
             let spools = trays.compactMap { t -> Spool? in
                 guard let slot = int(t["id"]) else { return nil }
                 var spool = spoolFrom(t, id: type.spoolID(unit: id, slot: slot), unit: id, slot: slot)
-                if let bit = type.trayBit(unit: id, slot: slot), (0..<64).contains(bit) {
-                    if let existBits, existBits & (1 << UInt64(bit)) == 0 { spool.isLoaded = false }
+                if let bit = type.trayBit(unit: id, slot: slot), bit >= 0 {
+                    if hexBit(existBits, at: bit) == false { spool.isLoaded = false }
                     // Only ever narrows the tag check: the P2S sets every bit, Bambu spool or not.
-                    if let rfidBits, rfidBits & (1 << UInt64(bit)) == 0 { spool.isBambu = false }
+                    if hexBit(rfidBits, at: bit) == false { spool.isBambu = false }
                 }
                 describe(&spool)
                 return spool
@@ -307,7 +307,7 @@ enum ReportParser {
         let material = string(t["tray_type"]) ?? ""
         let state = int(t["state"])
         var loaded = !material.isEmpty
-        if let state, state > 3 { loaded = state & 0x01 != 0 && state & 0x08 != 0 || state == 9 }
+        if loaded, let state, state > 3 { loaded = state & 0x01 != 0 && state & 0x08 != 0 }
         let color = string(t["tray_color"]) ?? "00000000"
         let colors = (t["cols"] as? [String])?.filter { $0.count >= 6 } ?? []
         var remain = int(t["remain"])
@@ -518,6 +518,26 @@ enum ReportParser {
         switch value {
         case let v as String: return v
         case let v as NSNumber: return v.stringValue
+        default: return nil
+        }
+    }
+
+    static func hexBit(_ hex: String?, at bit: Int) -> Bool? {
+        guard bit >= 0, let raw = hex?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
+        let body = raw.hasPrefix("0x") || raw.hasPrefix("0X") ? raw.dropFirst(2) : raw[...]
+        let bytes = Array(body.utf8)
+        guard !bytes.isEmpty else { return nil }
+        for b in bytes where hexNibble(b) == nil { return nil }
+        let nibbleIndex = bit / 4
+        guard nibbleIndex < bytes.count, let nibble = hexNibble(bytes[bytes.count - 1 - nibbleIndex]) else { return false }
+        return (nibble & (1 << (bit % 4))) != 0
+    }
+
+    private static func hexNibble(_ byte: UInt8) -> Int? {
+        switch byte {
+        case 0x30...0x39: return Int(byte - 0x30)
+        case 0x41...0x46: return Int(byte - 0x41) + 10
+        case 0x61...0x66: return Int(byte - 0x61) + 10
         default: return nil
         }
     }

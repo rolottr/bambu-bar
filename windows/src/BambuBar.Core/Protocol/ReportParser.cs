@@ -157,8 +157,8 @@ public static class ReportParser
         var amsRoot = Cast.Dict(p.Get("ams"));
         var extruders = Extruders(device);
         var units = Cast.DictArray(amsRoot.Get("ams")) ?? [];
-        var existBits = Cast.ParseHex(String(amsRoot.Get("tray_exist_bits")));
-        var rfidBits = Cast.ParseHex(String(amsRoot.Get("tray_is_bbl_bits")));
+        var existBits = String(amsRoot.Get("tray_exist_bits"));
+        var rfidBits = String(amsRoot.Get("tray_is_bbl_bits"));
         var parsed = new List<AmsUnit>();
         foreach (var u in units)
         {
@@ -172,11 +172,11 @@ public static class ReportParser
                 if (Int(t.Get("id")) is not { } longSlot) continue;
                 var slot = I(longSlot);
                 var spool = SpoolFrom(t, SpoolId(type, id, slot), id, slot);
-                if (TrayBit(type, id, slot) is { } bit && bit is >= 0 and < 64)
+                if (TrayBit(type, id, slot) is { } bit && bit >= 0)
                 {
-                    if (existBits is { } exist && (exist & (1UL << bit)) == 0) spool.IsLoaded = false;
+                    if (HexBit(existBits, bit) == false) spool.IsLoaded = false;
                     // Only ever narrows the tag check: the P2S sets every bit, Bambu spool or not.
-                    if (rfidBits is { } rfid && (rfid & (1UL << bit)) == 0) spool.IsBambu = false;
+                    if (HexBit(rfidBits, bit) == false) spool.IsBambu = false;
                 }
                 spools.Add(Describe(spool));
             }
@@ -284,7 +284,7 @@ public static class ReportParser
         var material = String(t.Get("tray_type")) ?? "";
         var state = Int(t.Get("state"));
         var loaded = material.Length > 0;
-        if (state is > 3 and { } st) loaded = ((st & 0x01) != 0 && (st & 0x08) != 0) || st == 9;
+        if (loaded && state is > 3 and { } st) loaded = (st & 0x01) != 0 && (st & 0x08) != 0;
         var color = String(t.Get("tray_color")) ?? "00000000";
         var colors = Cast.StringArray(t.Get("cols"))?.Where(c => c.Length >= 6).ToList() ?? [];
         var remain = Int(t.Get("remain"));
@@ -521,6 +521,27 @@ public static class ReportParser
     }
 
     public static string? String(object? value) => Cast.Describe(value);
+
+    public static bool? HexBit(string? hex, int bit)
+    {
+        if (bit < 0 || string.IsNullOrWhiteSpace(hex)) return null;
+        var body = hex.AsSpan().Trim();
+        if (body.Length >= 2 && body[0] == '0' && body[1] is 'x' or 'X') body = body[2..];
+        if (body.Length == 0) return null;
+        foreach (var c in body) if (HexNibble(c) < 0) return null;
+        var nibbleIndex = bit / 4;
+        if (nibbleIndex >= body.Length) return false;
+        var nibble = HexNibble(body[body.Length - 1 - nibbleIndex]);
+        return (nibble & (1 << (bit % 4))) != 0;
+    }
+
+    private static int HexNibble(char c) => c switch
+    {
+        >= '0' and <= '9' => c - '0',
+        >= 'A' and <= 'F' => c - 'A' + 10,
+        >= 'a' and <= 'f' => c - 'a' + 10,
+        _ => -1,
+    };
 
     /// <summary>Swift's 64-bit Int stored in a 32-bit field: values past its range are clamped (no printer sends them).</summary>
     private static int I(long value) => (int)Math.Clamp(value, int.MinValue, int.MaxValue);

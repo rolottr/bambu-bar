@@ -115,6 +115,16 @@ struct Spool: Codable, Equatable, Identifiable, Sendable {
     }
     var displayName: String { name.isEmpty ? material : name }
 
+    /// "Bambu Lab · Grass Green", with the material when the name doesn't already say it and the hex code when
+    /// the colour has no Bambu name.
+    var detailText: String {
+        var parts: [String] = []
+        if let brand { parts.append(brand) }
+        if !material.isEmpty, !displayName.localizedCaseInsensitiveContains(material) { parts.append(material) }
+        parts.append(colorName ?? "#" + String(color.prefix(6)))
+        return parts.joined(separator: " · ")
+    }
+
 
     /// Filament left in grams: the full spool's weight from its tag times the share the AMS measured left.
     var gramsLeft: Int? {
